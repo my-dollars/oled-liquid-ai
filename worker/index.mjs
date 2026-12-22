@@ -1,4 +1,5 @@
 const API_BASE = 'https://api.giga.chat/v1';
+const CHAT_URL = 'https://api.giga.chat/v2/chat/completions';
 const AUTH_URL = 'https://ngw.devices.sberbank.ru:9443/api/v2/oauth';
 const MAX_IMAGE_BYTES = 500_000;
 const MAX_GENERATED_IMAGE_BYTES = 3_000_000;
@@ -8,6 +9,34 @@ const recentRequests = new Map();
 let cachedAccessToken = '';
 let cachedTokenUntil = 0;
 let cachedCredentials = '';
+let cachedScope = '';
+
+class UpstreamError extends Error {
+  constructor(stage, status = 0) {
+    super(stage);
+    this.stage = stage;
+    this.status = status;
+  }
+}
+
+async function requestGigaChat(stage, url, init, timeout = 15_000) {
+  let response;
+  try {
+    response = await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(timeout) });
+  } catch {
+    throw new UpstreamError(stage + '_CONNECTION');
+  }
+  if (!response.ok) throw new UpstreamError(stage, response.status);
+  return response;
+}
+
+async function upstreamJson(response, stage) {
+  try {
+    return await response.json();
+  } catch {
+    throw new UpstreamError(stage + '_RESPONSE');
+  }
+}
 
 function jsonResponse(data, status, headers = {}) {
   return new Response(JSON.stringify(data), {
@@ -56,79 +85,74 @@ function checkRateLimit(request) {
 }
 
 async function getAccessToken(env) {
-  if (!env.GIGACHAT_CREDENTIALS) throw new Error('GigaChat credentials are not configured');
-  if (cachedAccessToken && cachedCredentials === env.GIGACHAT_CREDENTIALS && Date.now() < cachedTokenUntil) {
+  const scope = env.GIGACHAT_SCOPE || 'GIGACHAT_API_PERS';
+  if (!env.GIGACHAT_CREDENTIALS) throw new UpstreamError('GIGACHAT_NOT_CONFIGURED');
+  if (cachedAccessToken && cachedCredentials === env.GIGACHAT_CREDENTIALS && cachedScope === scope && Date.now() < cachedTokenUntil) {
     return cachedAccessToken;
   }
 
-  const response = await fetch(AUTH_URL, {
+  const response = await requestGigaChat('GIGACHAT_OAUTH', AUTH_URL, {
     method: 'POST',
     headers: {
       Authorization: `Basic ${env.GIGACHAT_CREDENTIALS}`,
       'Content-Type': 'application/x-www-form-urlencoded',
       'RqUID': crypto.randomUUID()
     },
-    body: new URLSearchParams({ scope: env.GIGACHAT_SCOPE || 'GIGACHAT_API_PERS' })
+    body: new URLSearchParams({ scope })
   });
-  if (!response.ok) throw new Error(`GigaChat authentication failed (${response.status})`);
-  const data = await response.json();
-  const accessToken = data.access_token || data.tok;
-  if (!accessToken) throw new Error('GigaChat returned no access token');
+  const data = await upstreamJson(response, 'GIGACHAT_OAUTH');
+  const accessToken = data?.access_token;
+  if (typeof accessToken !== 'string' || !accessToken) throw new UpstreamError('GIGACHAT_OAUTH_RESPONSE');
   const expiry = Number(data.expires_at || data.exp);
   const expiresAt = expiry > 0
     ? (expiry < 100_000_000_000 ? expiry * 1000 : expiry)
     : Date.now() + 25 * 60_000;
   cachedCredentials = env.GIGACHAT_CREDENTIALS;
   cachedAccessToken = accessToken;
+  cachedScope = scope;
   cachedTokenUntil = expiresAt - 60_000;
   return accessToken;
 }
 
 function decodeImageDataUrl(dataUrl) {
-  const match = /^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl || '');
-  if (!match) throw new Error('Image must be a JPEG, PNG, or WebP data URL');
-  const binary = atob(match[1]);
+  if (typeof dataUrl !== 'string') throw new Error('Invalid camera image');
+  const match = /^data:(image\/(jpeg|png));base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl);
+  if (!match) throw new Error('Image must be a JPEG or PNG data URL');
+  const binary = atob(match[3]);
   if (binary.length > MAX_IMAGE_BYTES) throw new Error('Image is too large');
-  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  const isPng = bytes.length >= 8 && [137, 80, 78, 71, 13, 10, 26, 10].every((byte, i) => byte === bytes[i]);
+  const isJpeg = bytes.length >= 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+  if (match[2] === 'png' ? !isPng : !isJpeg) throw new Error('Image data does not match its format');
+  return { bytes, type: match[1], extension: match[2] === 'jpeg' ? 'jpg' : 'png' };
 }
 
-async function uploadImage(accessToken, imageDataUrl) {
-  const bytes = decodeImageDataUrl(imageDataUrl);
+async function uploadImage(headers, image) {
   const form = new FormData();
   form.append('purpose', 'general');
-  form.append('file', new Blob([bytes], { type: imageDataUrl.slice(5, imageDataUrl.indexOf(';')) }), 'camera-frame.jpg');
-  const response = await fetch(`${API_BASE}/files`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${accessToken}` },
-    body: form
-  });
-  if (!response.ok) throw new Error(`GigaChat image upload failed (${response.status})`);
-  const file = await response.json();
-  if (!file.id) throw new Error('GigaChat image upload returned no file ID');
+  form.append('file', new Blob([image.bytes], { type: image.type }), `camera-frame.${image.extension}`);
+  const response = await requestGigaChat('GIGACHAT_UPLOAD', `${API_BASE}/files`, { method: 'POST', headers, body: form });
+  const file = await upstreamJson(response, 'GIGACHAT_UPLOAD');
+  if (typeof file?.id !== 'string' || !file.id) throw new UpstreamError('GIGACHAT_UPLOAD_RESPONSE');
   return file.id;
 }
 
-function messageText(message) {
-  if (typeof message?.content === 'string') return message.content;
-  if (!Array.isArray(message?.content)) return '';
-  return message.content.map((part) => part.text || '').join('');
+function messageText(parts) {
+  return parts.map((part) => typeof part?.text === 'string' ? part.text : '').join('').trim();
 }
 
-function messageFiles(message) {
-  if (!Array.isArray(message?.content)) return [];
-  return message.content.flatMap((part) => Array.isArray(part.files)
-    ? part.files.map((file) => file.id).filter(Boolean)
-    : []);
+function messageFiles(parts) {
+  return [...new Set(parts.flatMap((part) => Array.isArray(part?.files)
+    ? part.files.filter((file) => file?.target === 'image' && typeof file.id === 'string' && file.id).map((file) => file.id)
+    : []))];
 }
 
-function messageSources(message) {
-  if (!Array.isArray(message?.content)) return [];
+function messageSources(parts) {
   const unique = new Map();
-  for (const part of message.content) {
-    const sources = part.inline_data?.sources;
-    for (const source of Object.values(sources || {})) {
-      if (source?.url?.startsWith('https://')) {
-        unique.set(source.url, { title: source.title || source.url, url: source.url });
+  for (const part of parts) {
+    for (const source of Object.values(part?.inline_data?.sources || {})) {
+      if (typeof source?.url === 'string' && source.url.startsWith('https://')) {
+        unique.set(source.url, { title: typeof source.title === 'string' ? source.title : source.url, url: source.url });
       }
     }
   }
@@ -143,35 +167,25 @@ function toBase64(bytes) {
   return btoa(binary);
 }
 
-async function downloadGeneratedImage(accessToken, fileId) {
-  const response = await fetch(`${API_BASE}/files/${encodeURIComponent(fileId)}/content`, {
-    headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/octet-stream' }
+async function downloadGeneratedImage(headers, fileId) {
+  const response = await requestGigaChat('GIGACHAT_DOWNLOAD', `${API_BASE}/files/${encodeURIComponent(fileId)}/content`, {
+    headers: { ...headers, Accept: 'application/octet-stream' }
   });
-  if (!response.ok) throw new Error(`GigaChat image download failed (${response.status})`);
   const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.length > MAX_GENERATED_IMAGE_BYTES) throw new Error('Generated image is too large');
-  const declaredType = response.headers.get('Content-Type') || '';
-  const contentType = declaredType.startsWith('image/')
-    ? declaredType.split(';')[0]
-    : bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
-      ? 'image/png'
-      : bytes[0] === 0xff && bytes[1] === 0xd8
-        ? 'image/jpeg'
-        : String.fromCharCode(...bytes.subarray(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.subarray(8, 12)) === 'WEBP'
-          ? 'image/webp'
-          : '';
-  if (!contentType) throw new Error('GigaChat returned an unrecognized image file');
+  if (bytes.length > MAX_GENERATED_IMAGE_BYTES) throw new UpstreamError('GIGACHAT_IMAGE_TOO_LARGE');
+  const contentType = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
+    ? 'image/png'
+    : bytes[0] === 0xff && bytes[1] === 0xd8
+      ? 'image/jpeg'
+      : String.fromCharCode(...bytes.subarray(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.subarray(8, 12)) === 'WEBP'
+        ? 'image/webp'
+        : '';
+  if (!contentType) throw new UpstreamError('GIGACHAT_IMAGE_FORMAT');
   return `data:${contentType};base64,${toBase64(bytes)}`;
 }
 
-async function deleteFile(accessToken, fileId) {
-  const form = new FormData();
-  form.append('file', fileId);
-  await fetch(`${API_BASE}/files/${encodeURIComponent(fileId)}/delete`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${accessToken}` },
-    body: form
-  });
+async function deleteFile(headers, fileId) {
+  await requestGigaChat('GIGACHAT_CLEANUP', `${API_BASE}/files/${encodeURIComponent(fileId)}/delete`, { method: 'POST', headers }, 5_000);
 }
 
 async function handleChat(request, env, headers) {
@@ -186,79 +200,79 @@ async function handleChat(request, env, headers) {
     return jsonResponse({ error: 'Invalid JSON request' }, 400, headers);
   }
 
-  if (!Array.isArray(body.messages) || body.messages.length < 1 || body.messages.length > 12) {
+  if (!Array.isArray(body?.messages) || body.messages.length < 1 || body.messages.length > 12) {
     return jsonResponse({ error: 'Provide between 1 and 12 messages' }, 400, headers);
   }
-  const messages = body.messages.map((message) => {
-    if (!['user', 'assistant'].includes(message.role) || typeof message.content !== 'string' || message.content.length > 2000) {
-      throw new Error('Invalid chat message');
+  if (body.messages.some((message) => !['user', 'assistant'].includes(message?.role)
+    || typeof message.content !== 'string' || !message.content.trim() || message.content.length > 2000)) {
+    return jsonResponse({ error: 'Invalid chat message' }, 400, headers);
+  }
+  if (body.messages[0].role !== 'user' || body.messages.at(-1).role !== 'user') {
+    return jsonResponse({ error: 'Conversation must begin and end with a user message' }, 400, headers);
+  }
+  let image;
+  if (body.imageDataUrl != null && body.imageDataUrl !== '') {
+    try {
+      image = decodeImageDataUrl(body.imageDataUrl);
+    } catch (error) {
+      return jsonResponse({ error: error.message }, 400, headers);
     }
-    return { role: message.role, content: message.content };
-  });
-  if (messages.some((message, index) => index === 0 && message.role !== 'user')) {
-    return jsonResponse({ error: 'Conversation must begin with a user message' }, 400, headers);
   }
 
+  const messages = body.messages.map(({ role, content }) => ({ role, content: [{ text: content }] }));
   const accessToken = await getAccessToken(env);
-  let uploadedFrameId = '';
-  const generatedFileIds = [];
+  // Use one provider-side file identity per request, shared by upload, generation, download and deletion.
+  const upstreamHeaders = { Authorization: `Bearer ${accessToken}`, 'X-Client-ID': crypto.randomUUID() };
+  const temporaryFiles = new Set();
   try {
-    if (body.imageDataUrl) {
-      uploadedFrameId = await uploadImage(accessToken, body.imageDataUrl);
-      const lastUserMessage = [...messages].reverse().find((message) => message.role === 'user');
-      lastUserMessage.attachments = [uploadedFrameId];
+    if (image) {
+      const id = await uploadImage(upstreamHeaders, image);
+      temporaryFiles.add(id);
+      messages.at(-1).content[0].files = [{ id }];
     }
 
     const wantsImage = body.generateImage === true;
-    const systemMessage = {
-      role: 'system',
-      content: [
-        'Ты — Люм, инициативный русскоязычный голосовой помощник. Отвечай естественно и кратко, а в режиме обзора сама сообщай о действительно важных изменениях вокруг пользователя.',
-        'Отвечай кратко и естественно, без Markdown-таблиц. Используй web_search для актуальных вопросов и добавляй проверяемые ссылки из источников.',
-        'Когда пользователь просит нарисовать или создать изображение, используй image_generate. Не утверждай, что изображение создано, если инструмент не вернул файл.',
-        'Если приложен кадр камеры, опиши только видимую сцену и не делай выводов о личности, здоровье или чувствительных признаках. Кадр — краткий снимок, не видеозапись.'
-      ].join(' ')
-    };
-    const tools = [];
-    if (body.allowWebSearch !== false) tools.push('web_search');
-    if (wantsImage) tools.push('image_generate');
+    const systemText = [
+      'Ты — Omnia, русскоязычный помощник. Отвечай естественно и кратко, без Markdown-таблиц.',
+      'У тебя нет инструмента веб-поиска или возможности управлять чужими сайтами. Не утверждай, что выполнила поиск, открыла страницу или вошла на сайт.',
+      'Не утверждай, что изображение создано, если инструмент не вернул файл.',
+      'Если приложен кадр камеры, опиши только видимую сцену и не делай выводов о личности, здоровье или чувствительных признаках. Кадр — краткий снимок, не видеозапись.'
+    ].join(' ');
     const chatRequest = {
       model: env.GIGACHAT_MODEL || 'GigaChat-2-Max',
-      messages: [systemMessage, ...messages],
-      temperature: 0.6
+      messages: [{ role: 'system', content: [{ text: systemText }] }, ...messages],
+      model_options: { temperature: 0.6 },
+      tool_config: { mode: wantsImage ? 'auto' : 'none' }
     };
-    if (tools.length) {
-      chatRequest.tools = tools;
-      chatRequest.tool_config = { mode: 'auto' };
-    }
-    const completion = await fetch(`${API_BASE}/chat/completions`, {
+    if (wantsImage) chatRequest.tools = [{ image_generate: {} }];
+    const completion = await requestGigaChat('GIGACHAT_CHAT', CHAT_URL, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      headers: { ...upstreamHeaders, 'Content-Type': 'application/json' },
       body: JSON.stringify(chatRequest)
-    });
-    if (!completion.ok) throw new Error(`GigaChat chat request failed (${completion.status})`);
-    const data = await completion.json();
-    const message = data.choices?.[0]?.message;
-    if (!message) throw new Error('GigaChat returned an empty response');
-    generatedFileIds.push(...messageFiles(message));
+    }, 60_000);
+    const data = await upstreamJson(completion, 'GIGACHAT_CHAT');
+    const parts = Array.isArray(data?.messages)
+      ? data.messages.filter((message) => message?.role === 'assistant' && Array.isArray(message.content)).flatMap((message) => message.content)
+      : [];
+    const reply = messageText(parts);
+    const generatedFileIds = wantsImage ? messageFiles(parts).filter((id) => !temporaryFiles.has(id)) : [];
+    generatedFileIds.forEach((id) => temporaryFiles.add(id));
+    if (!reply && !generatedFileIds.length) throw new UpstreamError('GIGACHAT_EMPTY_REPLY');
 
-    const images = [];
-    for (const fileId of generatedFileIds.slice(0, 2)) {
-      images.push(await downloadGeneratedImage(accessToken, fileId));
-    }
+    const images = await Promise.all(generatedFileIds.slice(0, 2).map((id) => downloadGeneratedImage(upstreamHeaders, id)));
     return jsonResponse({
-      reply: messageText(message).slice(0, 5000),
-      sources: messageSources(message),
+      reply: (reply || 'Изображение готово.').slice(0, 2000),
+      sources: messageSources(parts),
       images
     }, 200, headers);
   } finally {
-    for (const fileId of [...generatedFileIds, uploadedFrameId].filter(Boolean)) {
+    await Promise.all([...temporaryFiles].map(async (id) => {
       try {
-        await deleteFile(accessToken, fileId);
+        await deleteFile(upstreamHeaders, id);
       } catch (error) {
-        console.error('GigaChat temporary file cleanup failed:', error);
+        console.warn('GigaChat temporary file cleanup failed', { stage: error.stage, status: error.status });
       }
-    }
+    }));
   }
 }
 
@@ -284,11 +298,11 @@ export default {
     try {
       return await handleChat(request, env, headers);
     } catch (error) {
-      if (error.message === 'Invalid chat message') {
-        return jsonResponse({ error: error.message }, 400, headers);
-      }
-      console.error('AI request failed:', error.message);
-      return jsonResponse({ error: 'AI service request failed; check the Worker logs and GigaChat configuration' }, 502, headers);
+      const code = error instanceof UpstreamError ? error.stage : 'OMNIA_INTERNAL';
+      const status = code === 'GIGACHAT_NOT_CONFIGURED' ? 503 : code === 'OMNIA_INTERNAL' ? 500 : 502;
+      const requestId = crypto.randomUUID();
+      console.error('Omnia request failed', { requestId, code, upstreamStatus: error instanceof UpstreamError ? error.status : 0 });
+      return jsonResponse({ error: 'AI service request failed', code, requestId }, status, headers);
     }
   }
 };
