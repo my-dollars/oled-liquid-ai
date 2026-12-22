@@ -1,4 +1,4 @@
-name = "oled-liquid-ai-agent"
+name = "oled-liquid-ai"
 main = "worker/index.mjs"
 compatibility_date = "2026-12-22"
 workers_dev = true
