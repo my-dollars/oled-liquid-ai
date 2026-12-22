@@ -4,106 +4,49 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#000000">
-  <meta name="description" content="Интерактивная космическая симуляция жидкости с управлением взглядом и голосовым помощником.">
+  <meta name="description" content="Экспериментальная интерактивная симуляция жидкой субстанции.">
   <title>OLED Liquid AI</title>
   <style>
     :root { color-scheme: dark; font-family: system-ui, sans-serif; }
-    * { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+    * { box-sizing: border-box; }
     html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #000; }
     body { touch-action: none; color: #fff; }
-    #liquid, #art-layer { position: fixed; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
-    #liquid { z-index: 0; background: #000; filter: contrast(16) brightness(1.05); }
-    #art-layer { z-index: 1; pointer-events: none; }
-    .controls { position: fixed; z-index: 2; inset: auto 0 max(16px, env(safe-area-inset-bottom)) 0; display: grid; justify-items: center; gap: 10px; padding: 16px; }
-    .controls button { min-height: 46px; padding: 0 20px; border: 1px solid #737b8c; border-radius: 999px; background: #10131bd9; color: #fff; font: inherit; font-size: 12px; letter-spacing: .08em; cursor: pointer; touch-action: manipulation; }
+    #liquid { position: fixed; inset: 0; display: block; width: 100%; height: 100%; background: #000; filter: contrast(24) brightness(1.15); }
+    .controls { position: fixed; z-index: 1; inset: auto 0 max(24px, env(safe-area-inset-bottom)) 0; display: grid; justify-items: center; gap: 12px; padding: 16px; pointer-events: none; }
+    .controls button { pointer-events: auto; min-height: 48px; padding: 0 22px; border: 1px solid #494949; border-radius: 999px; background: #090909; color: #fff; font: inherit; letter-spacing: .04em; cursor: pointer; }
     .controls button:hover { border-color: #aaa; }
     .controls button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-    .controls button:disabled { opacity: .65; }
-    #activate-button { width: min(340px, 90vw); box-shadow: 0 0 35px #9fbaff22; }
-    body.agent-active #activate-button { display: none; }
-    #status { max-width: min(460px, 92vw); min-height: 1.2em; color: #aab4ca; font-size: 10px; letter-spacing: .08em; text-align: center; text-shadow: 0 1px 6px #000; }
-    #voice-caption { max-width: min(460px, 92vw); min-height: 1.3em; color: #e2e8f7; font-size: 13px; line-height: 1.45; text-align: center; text-shadow: 0 1px 8px #000; }
-    #privacy-note { max-width: min(460px, 92vw); color: #9ca6bb; font-size: 10px; line-height: 1.4; text-align: center; }
-    body.agent-active #privacy-note { display: none; }
+    #status { min-height: 1.4em; color: #aaa; font-size: 12px; letter-spacing: .12em; text-align: center; text-shadow: 0 1px 5px #000; }
     #cam { display: none; }
-    #agent-output { position: fixed; z-index: 2; top: max(16px, env(safe-area-inset-top)); left: 50%; width: min(460px, 92vw); max-height: min(32vh, 280px); overflow: auto; transform: translate(-50%, -10px) scale(.98); opacity: 0; visibility: hidden; border: 1px solid #aebfe055; border-radius: 16px; background: #090c16d9; color: #f2f4ff; box-shadow: 0 12px 48px #0009, inset 0 1px #ffffff18; backdrop-filter: blur(18px); font-size: 13px; line-height: 1.5; pointer-events: auto; transition: opacity .25s ease, transform .25s ease, visibility .25s; }
-    #agent-output.visible { transform: translate(-50%, 0) scale(1); opacity: 1; visibility: visible; }
-    .agent-window-bar { position: sticky; top: 0; display: flex; align-items: center; gap: 9px; padding: 9px 12px; border-bottom: 1px solid #ffffff20; background: #101522eF; color: #dce5ff; font-size: 10px; letter-spacing: .11em; }
-    .agent-window-light { width: 7px; height: 7px; border-radius: 50%; background: #a9c8ff; box-shadow: 0 0 10px #a9c8ff; }
-    .agent-window-close { margin-left: auto; padding: 0 6px; border: 0; background: none; color: inherit; font: inherit; font-size: 17px; cursor: pointer; }
-    .agent-window-body { padding: 12px 15px 14px; }
-    .agent-window-body a { display: inline-block; margin: 8px 8px 0 0; color: #c7d7ff; text-decoration: underline; text-underline-offset: 2px; }
-    body.light { background: #f2f0eb; color: #111; }
-    body.light #liquid { background: #f2f0eb; filter: contrast(16) brightness(.95); }
-    body.light .controls button { background: #f7f5f0; border-color: #999; color: #111; }
-    body.light #status, body.light #voice-caption { color: #333; text-shadow: none; }
-    body.light #privacy-note { color: #555; }
-    body.light #agent-output { background: #f8f6f0ed; color: #17151a; border-color: #5b536844; box-shadow: 0 12px 48px #332b2533; }
-    body.light .agent-window-bar { background: #ebe8e2; color: #292633; border-color: #332b2522; }
-    body.light .agent-window-body a { color: #344b88; }
-    @media (max-height: 600px) { .controls { gap: 6px; padding: 8px; } .controls button { min-height: 40px; } }
+    @media (prefers-reduced-motion: reduce) { .controls { transition: none; } }
   </style>
 </head>
 <body>
-  <canvas id="liquid" aria-label="Интерактивная космическая жидкость; касание меняет цвет, удержание создаёт сингулярность"></canvas>
-  <canvas id="art-layer" aria-hidden="true"></canvas>
+  <canvas id="liquid" aria-label="Интерактивная анимация белой жидкости"></canvas>
   <video id="cam" autoplay playsinline muted></video>
   <main class="controls">
-    <div id="status" role="status" aria-live="polite">ЛЮМ ГОТОВА К ЗАПУСКУ</div>
-    <div id="voice-caption" aria-live="polite">Разрешите микрофон и камеру одним нажатием — дальше я буду работать сама</div>
-    <button id="activate-button" type="button">АКТИВИРОВАТЬ ЛЮМ</button>
-    <div id="privacy-note">После активации голосовые запросы и уменьшенные снимки камеры передаются AI Worker и GigaChat.</div>
+    <button id="camera-button" type="button">ВКЛЮЧИТЬ КАМЕРУ</button>
+    <div id="status" role="status" aria-live="polite">ДВИГАЙТЕ МЫШЬЮ ИЛИ ПАЛЬЦЕМ</div>
   </main>
-  <section id="agent-output" aria-live="polite" aria-label="Окно ответа AI-агента"></section>
   <script>
     (() => {
       'use strict';
 
       const canvas = document.querySelector('#liquid');
       const ctx = canvas.getContext('2d');
-      const artCanvas = document.querySelector('#art-layer');
-      const artCtx = artCanvas.getContext('2d');
       const video = document.querySelector('#cam');
-      const activateButton = document.querySelector('#activate-button');
+      const cameraButton = document.querySelector('#camera-button');
       const status = document.querySelector('#status');
-      const voiceCaption = document.querySelector('#voice-caption');
-      const agentOutput = document.querySelector('#agent-output');
       const scanCanvas = document.createElement('canvas');
       const scanCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
       const scanWidth = scanCanvas.width = 64;
       const scanHeight = scanCanvas.height = 48;
-      const visionCanvas = document.createElement('canvas');
-      const visionCtx = visionCanvas.getContext('2d');
-      visionCanvas.width = 256;
-      visionCanvas.height = 192;
-      const state = {
-        width: 0, height: 0, targetX: 0, targetY: 0, smoothX: 0, smoothY: 0,
-        agitation: 0, cameraActive: false, cameraError: '', previousFrame: null,
-        holding: false, holdAmount: 0, pressStart: 0, pressX: 0, pressY: 0, holdThemeSwitched: false,
-        pointerOverrideUntil: 0, faceLandmarker: null, faceLoading: false,
-        cameraRequestId: 0, cameraStream: null, cameraPending: false,
-        gazeAvailable: false, gazeRaw: null, gazeBaseline: null, gazeSamples: [],
-        gazeVector: { x: 0, y: 0 }, gazeIntensity: 0, previousGazeRaw: null,
-        lastFaceDetection: 0, lastGazeDetection: 0,
-        cameraFacingMode: 'environment', cameraWanted: false, cameraDeviceId: '',
-        cameraName: '', availableCameras: [],
-        recognition: null, listening: false, speaking: false,
-        recognitionActive: false, recognitionStarting: false, recognitionRetry: null,
-        recognitionRetryDelay: 500, speechId: 0,
-        lastStatus: '', theme: 'dark', lastHandAnalysis: 0,
-        agentEndpoint: 'https://oled-liquid-ai.404python3.workers.dev',
-        agentMessages: [], agentBusy: false, agentController: null,
-        agentNote: '', lastVisionSummary: '', lastVisionRequest: 0,
-        artImage: null
-      };
-      const particles = Array.from({ length: 64 }, () => ({
-        x: 0, y: 0, vx: 0, vy: 0, radius: 5 + Math.random() * 15,
-        speed: 0.025 + Math.random() * 0.035, angle: Math.random() * Math.PI * 2,
-        orbit: Math.random()
-      }));
-      const stars = Array.from({ length: 110 }, () => ({
-        x: Math.random(), y: Math.random(), radius: 0.35 + Math.random() * 1.3,
-        phase: Math.random() * Math.PI * 2
+      const state = { width: 0, height: 0, targetX: 0, targetY: 0, agitation: 0, cameraActive: false, previousFrame: null };
+      const particles = Array.from({ length: 30 }, () => ({
+        x: 0, y: 0, vx: 0, vy: 0,
+        radius: 16 + Math.random() * 20,
+        speed: 0.035 + Math.random() * 0.035,
+        angle: Math.random() * Math.PI * 2
       }));
 
       function resize() {
@@ -113,14 +56,9 @@
         canvas.width = Math.round(state.width * dpr);
         canvas.height = Math.round(state.height * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        artCanvas.width = Math.round(state.width * dpr);
-        artCanvas.height = Math.round(state.height * dpr);
-        artCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
         if (!state.targetX && !state.targetY) {
           state.targetX = state.width / 2;
           state.targetY = state.height / 2;
-          state.smoothX = state.targetX;
-          state.smoothY = state.targetY;
         }
       }
       window.addEventListener('resize', resize, { passive: true });
@@ -133,359 +71,51 @@
       function setTarget(x, y, sensitivity) {
         const dx = x - state.targetX;
         const dy = y - state.targetY;
-        state.agitation = Math.min(1, state.agitation + Math.hypot(dx, dy) * sensitivity);
-        state.targetX = Math.max(0, Math.min(state.width, x));
-        state.targetY = Math.max(0, Math.min(state.height, y));
+        const movement = Math.hypot(dx, dy);
+        state.agitation = Math.min(1, state.agitation + movement * sensitivity);
+        state.targetX += dx * 0.35;
+        state.targetY += dy * 0.35;
       }
 
-      function isControlTarget(target) {
-        return target instanceof Element && Boolean(target.closest('.controls'));
-      }
-
-      canvas.addEventListener('pointerdown', (event) => {
-        event.preventDefault();
-        state.holding = true;
-        state.pressStart = performance.now();
-        state.pressX = event.clientX;
-        state.pressY = event.clientY;
-        state.holdThemeSwitched = false;
-        state.pointerOverrideUntil = state.pressStart + 1800;
-        setTarget(event.clientX, event.clientY, 0.003);
-        canvas.setPointerCapture(event.pointerId);
-      }, { passive: false });
-
-      canvas.addEventListener('pointermove', (event) => {
-        if (state.holding) {
-          state.pointerOverrideUntil = performance.now() + 1800;
-          setTarget(event.clientX, event.clientY, 0.003);
-        } else if (event.pointerType === 'mouse') {
-          state.pointerOverrideUntil = performance.now() + 900;
-          setTarget(event.clientX, event.clientY, 0.002);
-        }
+      window.addEventListener('pointermove', (event) => {
+        if (!state.cameraActive) setTarget(event.clientX, event.clientY, 0.0025);
       }, { passive: true });
 
-      function releasePointer() {
-        if (!state.holding) return;
-        const duration = performance.now() - state.pressStart;
-        const movement = Math.hypot(state.targetX - state.pressX, state.targetY - state.pressY);
-        state.holding = false;
-        if (duration < 330 && movement < 18) {
-          state.theme = state.theme === 'dark' ? 'light' : 'dark';
-          document.body.classList.toggle('light', state.theme === 'light');
-        } else {
-          state.agitation = Math.min(1, state.agitation + 0.48);
-        }
-        state.pointerOverrideUntil = performance.now() + 400;
-      }
-      canvas.addEventListener('pointerup', releasePointer);
-      canvas.addEventListener('pointercancel', releasePointer);
-      canvas.addEventListener('lostpointercapture', releasePointer);
-      window.addEventListener('blur', () => { state.holding = false; });
-
-      function eyeCenter(landmarks, indices) {
-        return indices.reduce((point, index) => ({
-          x: point.x + landmarks[index].x / indices.length,
-          y: point.y + landmarks[index].y / indices.length
-        }), { x: 0, y: 0 });
-      }
-
-      function clampedRatio(value, first, second) {
-        const low = Math.min(first, second);
-        const high = Math.max(first, second);
-        return high - low > 0.0001 ? (value - low) / (high - low) : 0.5;
-      }
-
-      function readGaze(landmarks) {
-        const eyes = [
-          { iris: eyeCenter(landmarks, [468, 469, 470, 471, 472]), corners: [33, 133], upper: [159, 158, 157], lower: [145, 153, 154] },
-          { iris: eyeCenter(landmarks, [473, 474, 475, 476, 477]), corners: [263, 362], upper: [386, 385, 384], lower: [374, 380, 381] }
-        ];
-        const ratios = eyes.map(({ iris, corners, upper, lower }) => ({
-          x: clampedRatio(iris.x, landmarks[corners[0]].x, landmarks[corners[1]].x),
-          y: clampedRatio(iris.y, eyeCenter(landmarks, upper).y, eyeCenter(landmarks, lower).y)
-        }));
-        return { x: (ratios[0].x + ratios[1].x) / 2, y: (ratios[0].y + ratios[1].y) / 2 };
-      }
-
-      function trackGaze(now) {
-        if (!state.faceLandmarker || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || now - state.lastGazeDetection < 75) return;
-        state.lastGazeDetection = now;
-        const result = state.faceLandmarker.detectForVideo(video, now);
-        const landmarks = result.faceLandmarks?.[0];
-        if (!landmarks || landmarks.length < 478) {
-          if (now - state.lastFaceDetection > 650) {
-            state.gazeAvailable = false;
-            state.gazeIntensity *= 0.8;
-            state.gazeVector.x *= 0.8;
-            state.gazeVector.y *= 0.8;
-            state.previousGazeRaw = null;
-          }
+      async function enableCamera() {
+        if (!navigator.mediaDevices?.getUserMedia) {
+          status.textContent = 'КАМЕРА НЕДОСТУПНА — ИСПОЛЬЗУЙТЕ КАСАНИЕ';
           return;
         }
-        state.gazeAvailable = true;
-        state.lastFaceDetection = now;
-        const previousRaw = state.previousGazeRaw;
-        state.gazeRaw = readGaze(landmarks);
-
-        if (!state.gazeBaseline) {
-          state.gazeSamples.push(state.gazeRaw);
-          if (state.gazeSamples.length > 18) state.gazeSamples.shift();
-          if (state.gazeSamples.length === 18) {
-            state.gazeBaseline = state.gazeSamples.reduce((sum, sample) => ({ x: sum.x + sample.x / 18, y: sum.y + sample.y / 18 }), { x: 0, y: 0 });
-          }
-          return;
-        }
-        if (state.holding || now < state.pointerOverrideUntil) return;
-
-        const gazeX = state.width / 2 + (state.gazeBaseline.x - state.gazeRaw.x) * state.width * 1.8;
-        const gazeY = state.height / 2 + (state.gazeRaw.y - state.gazeBaseline.y) * state.height * 1.5;
-        const gazeStrength = Math.min(1, Math.hypot(state.gazeBaseline.x - state.gazeRaw.x, state.gazeBaseline.y - state.gazeRaw.y) * 4);
-        const marginX = state.width * 0.04;
-        const marginY = state.height * 0.06;
-        state.smoothX += (Math.max(marginX, Math.min(state.width - marginX, gazeX)) - state.smoothX) * 0.22;
-        state.smoothY += (Math.max(marginY, Math.min(state.height - marginY, gazeY)) - state.smoothY) * 0.22;
-        const delta = previousRaw ? Math.hypot(state.gazeRaw.x - previousRaw.x, state.gazeRaw.y - previousRaw.y) : 0;
-        const motionStrength = Math.min(1, delta * 16);
-        state.gazeIntensity += (Math.min(1, gazeStrength * 0.72 + motionStrength * 0.28) - state.gazeIntensity) * 0.22;
-        state.gazeVector = {
-          x: Math.max(-1, Math.min(1, (state.smoothX - state.width / 2) / Math.max(1, state.width / 2))),
-          y: Math.max(-1, Math.min(1, (state.smoothY - state.height / 2) / Math.max(1, state.height / 2)))
-        };
-        state.previousGazeRaw = state.gazeRaw;
-        setTarget(state.smoothX, state.smoothY, 0.0007);
-      }
-
-      async function loadEyeTracker(requestId) {
-        if (state.faceLandmarker || state.faceLoading) return;
-        state.faceLoading = true;
+        cameraButton.disabled = true;
+        cameraButton.textContent = 'ЗАПРАШИВАЕМ ДОСТУП…';
         try {
-          const { FaceLandmarker, FilesetResolver } = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs');
-          const fileset = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm');
-          const landmarker = await FaceLandmarker.createFromOptions(fileset, {
-            baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task' },
-            runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: false,
-            minFaceDetectionConfidence: 0.55, minTrackingConfidence: 0.55
-          });
-          if (requestId !== state.cameraRequestId || !state.cameraActive) {
-            landmarker.close();
-            return;
-          }
-          state.faceLandmarker = landmarker;
-          if (state.cameraActive && requestId === state.cameraRequestId) {
-            state.cameraError = '';
-          }
-        } catch (error) {
-          if (requestId === state.cameraRequestId && state.cameraActive) {
-            state.cameraError = 'ТРЕКЕР ВЗГЛЯДА НЕ ЗАГРУЗИЛСЯ — РУКА РАБОТАЕТ';
-          }
-        } finally {
-          state.faceLoading = false;
-          if (state.cameraActive && !state.faceLandmarker && !state.cameraError) {
-            void loadEyeTracker(state.cameraRequestId);
-          }
-        }
-      }
-
-      async function requestCameraStream(facingMode, deviceId = '') {
-        const videoConstraints = deviceId
-          ? {
-              deviceId: { exact: deviceId },
-              width: { ideal: 640 },
-              height: { ideal: 480 }
-            }
-          : {
-              facingMode: { exact: facingMode },
-              width: { ideal: 640 },
-              height: { ideal: 480 }
-            };
-        try {
-          return await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
-        } catch (error) {
-          if (deviceId) throw error;
-          if (!['OverconstrainedError', 'NotFoundError'].includes(error.name)) throw error;
-          const devices = await navigator.mediaDevices.enumerateDevices();
-          const direction = facingMode === 'environment'
-            ? /(back|rear|environment|задн)/i
-            : /(front|user|перед)/i;
-          const camera = devices.find((device) => device.kind === 'videoinput' && direction.test(device.label));
-          if (!camera?.deviceId) throw error;
-          return navigator.mediaDevices.getUserMedia({
-            video: {
-              deviceId: { exact: camera.deviceId },
-              width: { ideal: 640 },
-              height: { ideal: 480 }
-            },
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: { ideal: 160 }, height: { ideal: 120 } },
             audio: false
           });
-        }
-      }
-
-      async function refreshCameraDevices(stream, requestId) {
-        if (!navigator.mediaDevices.enumerateDevices) return;
-        try {
-          const devices = await navigator.mediaDevices.enumerateDevices();
-          if (requestId !== state.cameraRequestId || state.cameraStream !== stream) return;
-          state.availableCameras = devices
-            .filter((device) => device.kind === 'videoinput' && device.deviceId)
-            .filter((device, index, list) => list.findIndex((entry) => entry.deviceId === device.deviceId) === index);
-          const track = stream.getVideoTracks()[0];
-          const settings = track?.getSettings?.() || {};
-          state.cameraDeviceId = settings.deviceId || state.cameraDeviceId;
-          if (settings.facingMode === 'user' || settings.facingMode === 'environment') {
-            state.cameraFacingMode = settings.facingMode;
-          }
-          state.cameraName = state.availableCameras.find((device) => device.deviceId === state.cameraDeviceId)?.label || '';
-        } catch (error) {
-          console.warn('Available cameras could not be enumerated:', error);
-        }
-      }
-
-      async function enableCamera(facingMode = state.cameraFacingMode, deviceId = '') {
-        if (state.cameraActive || state.cameraPending) return;
-        if (!navigator.mediaDevices?.getUserMedia) {
-          state.cameraError = 'КАМЕРА НЕДОСТУПНА В ЭТОМ БРАУЗЕРЕ';
-          return;
-        }
-        const requestId = ++state.cameraRequestId;
-        state.cameraFacingMode = facingMode;
-        state.cameraPending = true;
-        state.cameraError = '';
-        let stream;
-        try {
-          stream = await requestCameraStream(facingMode, deviceId);
-          if (requestId !== state.cameraRequestId) {
-            stream.getTracks().forEach((track) => track.stop());
-            return;
-          }
           video.srcObject = stream;
           await video.play();
-          if (requestId !== state.cameraRequestId) {
-            stream.getTracks().forEach((track) => track.stop());
-            if (video.srcObject === stream) {
-              video.pause();
-              video.srcObject = null;
-            }
-            return;
-          }
-          state.cameraPending = false;
-          state.cameraStream = stream;
           state.cameraActive = true;
-          state.cameraError = '';
-          state.cameraDeviceId = deviceId || stream.getVideoTracks()[0]?.getSettings?.().deviceId || '';
-          await refreshCameraDevices(stream, requestId);
           state.previousFrame = null;
-          state.gazeBaseline = null;
-          state.gazeSamples = [];
-          state.gazeAvailable = false;
-          state.gazeIntensity = 0;
-          state.gazeVector = { x: 0, y: 0 };
-          state.previousGazeRaw = null;
-          for (const track of stream.getTracks()) {
-            track.addEventListener('ended', () => {
-              if (state.cameraStream === stream) stopCamera('КАМЕРА ОСТАНОВЛЕНА');
-            }, { once: true });
-          }
-          void loadEyeTracker(requestId);
+          cameraButton.textContent = 'КАМЕРА ВКЛЮЧЕНА';
+          status.textContent = 'ДВИГАЙТЕ РУКОЙ ПЕРЕД КАМЕРОЙ';
         } catch (error) {
-          stream?.getTracks().forEach((track) => track.stop());
-          if (requestId !== state.cameraRequestId) return;
-          state.cameraPending = false;
-          state.cameraError = error.name === 'NotAllowedError'
-            ? 'НЕТ ДОСТУПА К КАМЕРЕ · РАЗРЕШИТЕ КАМЕРУ В БРАУЗЕРЕ'
-            : error.name === 'OverconstrainedError' || error.name === 'NotFoundError'
-              ? `КАМЕРА ${facingMode === 'environment' ? 'СЗАДИ' : 'СПЕРЕДИ'} НЕ НАЙДЕНА`
-              : 'НЕ УДАЛОСЬ ЗАПУСТИТЬ КАМЕРУ';
+          cameraButton.disabled = false;
+          cameraButton.textContent = 'ПОПРОБОВАТЬ ЕЩЁ РАЗ';
+          status.textContent = error.name === 'NotAllowedError'
+            ? 'ДОСТУП ЗАПРЕЩЁН — РАЗРЕШИТЕ КАМЕРУ В БРАУЗЕРЕ'
+            : 'КАМЕРА НЕ ЗАПУСТИЛАСЬ — УПРАВЛЯЙТЕ КАСАНИЕМ';
         }
       }
-
-      function stopCamera(message) {
-        state.cameraRequestId++;
-        state.cameraPending = false;
-        const stream = state.cameraStream ?? video.srcObject;
-        state.cameraStream = null;
-        state.cameraActive = false;
-        for (const track of stream?.getTracks() ?? []) track.stop();
-        video.pause();
-        if (video.srcObject === stream || !stream) video.srcObject = null;
-        state.gazeAvailable = false;
-        state.previousFrame = null;
-        state.gazeBaseline = null;
-        state.gazeIntensity = 0;
-        state.gazeVector = { x: 0, y: 0 };
-        state.previousGazeRaw = null;
-        try {
-          state.faceLandmarker?.close();
-        } catch (error) {
-          console.error('Failed to release the face tracker:', error);
-        } finally {
-          state.faceLandmarker = null;
+      cameraButton.addEventListener('click', () => {
+        if (document.documentElement.requestFullscreen) {
+          document.documentElement.requestFullscreen().catch(() => {});
         }
-        state.cameraError = message;
-      }
+        enableCamera();
+      });
 
-      function disableCamera() {
-        state.cameraWanted = false;
-        stopCamera('КАМЕРА ВЫКЛЮЧЕНА');
-      }
-
-      function cameraFacingFromLabel(label, fallback) {
-        if (/(front|user|передн|селфи)/i.test(label)) return 'user';
-        if (/(back|rear|environment|задн|основн|тылов)/i.test(label)) return 'environment';
-        return fallback;
-      }
-
-      async function setCameraSelection(facingMode, deviceId = '', label = '') {
-        const previous = state.cameraFacingMode;
-        const previousDeviceId = state.cameraDeviceId;
-        const hadCamera = state.cameraActive || state.cameraPending;
-        if (state.cameraActive && (deviceId ? deviceId === previousDeviceId : previous === facingMode)) return;
-        if (state.cameraActive || state.cameraPending) stopCamera('ПЕРЕКЛЮЧАЮ КАМЕРУ');
-        state.cameraWanted = true;
-        state.cameraError = '';
-        await enableCamera(facingMode, deviceId);
-        if (!state.cameraActive) {
-          const failedLabel = label || (facingMode === 'environment' ? 'сзади' : 'спереди');
-          state.cameraFacingMode = previous;
-          state.cameraError = '';
-          if (hadCamera && state.cameraWanted) await enableCamera(previous, previousDeviceId);
-          speak(`Не удалось включить камеру ${failedLabel}.`);
-          return;
-        }
-        speak(label ? `Переключила камеру: ${label}.` : `Включила камеру ${facingMode === 'environment' ? 'сзади' : 'спереди'}.`);
-      }
-
-      async function setCameraFacing(facingMode) {
-        if (state.cameraActive) await refreshCameraDevices(state.cameraStream, state.cameraRequestId);
-        const labelPattern = facingMode === 'user'
-          ? /(front|user|передн|селфи)/i
-          : /(back|rear|environment|задн|основн|тылов)/i;
-        const camera = state.availableCameras.find((device) => labelPattern.test(device.label));
-        await setCameraSelection(facingMode, camera?.deviceId || '', camera?.label || '');
-      }
-
-      async function switchCamera() {
-        if (state.cameraActive) await refreshCameraDevices(state.cameraStream, state.cameraRequestId);
-        if (state.availableCameras.length > 1) {
-          const currentIndex = state.availableCameras.findIndex((camera) => camera.deviceId === state.cameraDeviceId);
-          const nextCamera = state.availableCameras[(currentIndex + 1 + state.availableCameras.length) % state.availableCameras.length];
-          await setCameraSelection(cameraFacingFromLabel(nextCamera.label, state.cameraFacingMode), nextCamera.deviceId, nextCamera.label || 'следующую камеру');
-          return;
-        }
-        const next = state.cameraFacingMode === 'user' ? 'environment' : 'user';
-        await setCameraFacing(next);
-      }
-
-      async function startPreferredCamera() {
-        await enableCamera('environment');
-        if (!state.cameraActive && state.listening && state.cameraWanted) {
-          await enableCamera('user');
-          if (state.cameraActive) speak('Задней камеры нет, переключилась на фронтальную.');
-        }
-      }
-
-      function trackHandMotion(now) {
-        if (!state.cameraActive || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || now - state.lastHandAnalysis < 80) return;
-        state.lastHandAnalysis = now;
+      function trackMotion() {
+        if (!state.cameraActive || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
         scanCtx.drawImage(video, 0, 0, scanWidth, scanHeight);
         const frame = scanCtx.getImageData(0, 0, scanWidth, scanHeight).data;
         if (state.previousFrame) {
@@ -493,476 +123,55 @@
           for (let y = 0; y < scanHeight; y++) {
             for (let x = 0; x < scanWidth; x++) {
               const i = (y * scanWidth + x) * 4;
-              const diff = Math.abs(frame[i] - state.previousFrame[i]) + Math.abs(frame[i + 1] - state.previousFrame[i + 1]) + Math.abs(frame[i + 2] - state.previousFrame[i + 2]);
+              const diff = Math.abs(frame[i] - state.previousFrame[i])
+                + Math.abs(frame[i + 1] - state.previousFrame[i + 1])
+                + Math.abs(frame[i + 2] - state.previousFrame[i + 2]);
               if (diff > 65) {
-                sumX += (scanWidth - 1 - x) * diff;
+                const mirroredX = scanWidth - 1 - x;
+                sumX += mirroredX * diff;
                 sumY += y * diff;
                 weight += diff;
               }
             }
           }
           if (weight > 1500) {
-            if (state.gazeAvailable) state.agitation = Math.min(1, state.agitation + Math.min(0.06, weight / 500000));
-            else if (!state.holding && now >= state.pointerOverrideUntil) setTarget((sumX / weight / scanWidth) * state.width, (sumY / weight / scanHeight) * state.height, 0.0012);
+            const x = (sumX / weight / scanWidth) * state.width;
+            const y = (sumY / weight / scanHeight) * state.height;
+            setTarget(x, y, 0.0015);
           }
         }
         state.previousFrame = new Uint8ClampedArray(frame);
       }
 
-      function drawStars(now) {
-        ctx.save();
-        ctx.globalAlpha = state.holdAmount > 0.02 ? 0.5 + state.holdAmount * 0.5 : 0.28;
-        ctx.fillStyle = state.theme === 'dark' ? '#b9c9e8' : '#65636a';
-        for (const star of stars) {
-          const twinkle = 0.55 + Math.sin(now * 0.001 + star.phase) * 0.45;
-          ctx.globalAlpha = (0.17 + state.holdAmount * 0.45) * twinkle;
-          ctx.beginPath();
-          ctx.arc(star.x * state.width, star.y * state.height, star.radius * (1 + state.holdAmount * twinkle), 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.restore();
-      }
-
-      function drawSingularity(now) {
-        const amount = state.holdAmount;
-        if (amount < 0.015) return;
-        const x = state.targetX;
-        const y = state.targetY;
-        const pulse = 0.5 + Math.sin(now * 0.003) * 0.5;
-        const radius = 30 + amount * 38 + pulse * amount * 5;
-        const accent = state.theme === 'dark' ? '#a7c7ff' : '#584044';
-        ctx.save();
-        ctx.globalAlpha = amount;
-        const halo = ctx.createRadialGradient(x, y, radius * 0.5, x, y, radius * 2.8);
-        halo.addColorStop(0, state.theme === 'dark' ? '#00000000' : '#f2f0eb00');
-        halo.addColorStop(0.45, state.theme === 'dark' ? '#15182b99' : '#cbb89b77');
-        halo.addColorStop(0.7, `${accent}55`);
-        halo.addColorStop(1, `${accent}00`);
-        ctx.fillStyle = halo;
-        ctx.beginPath();
-        ctx.arc(x, y, radius * 2.8, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.translate(x, y);
-        ctx.rotate(now * 0.00024);
-        ctx.scale(1, 0.32);
-        ctx.shadowBlur = 20 + pulse * 18;
-        ctx.shadowColor = accent;
-        const ring = ctx.createLinearGradient(-radius * 2.5, 0, radius * 2.5, 0);
-        ring.addColorStop(0, `${accent}00`);
-        ring.addColorStop(0.23, `${accent}aa`);
-        ring.addColorStop(0.48, '#ffffff');
-        ring.addColorStop(0.62, `${accent}cc`);
-        ring.addColorStop(1, `${accent}00`);
-        ctx.strokeStyle = ring;
-        ctx.lineWidth = 2 + amount * 5;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, radius * (1.55 + pulse * 0.12), radius * (1.55 + pulse * 0.12), 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-
-        const core = ctx.createRadialGradient(x - radius * 0.28, y - radius * 0.35, 1, x, y, radius);
-        if (state.theme === 'dark') {
-          core.addColorStop(0, '#000000');
-          core.addColorStop(0.72, '#010207');
-          core.addColorStop(0.87, '#15192a');
-          core.addColorStop(1, '#7b91bd');
-        } else {
-          core.addColorStop(0, '#fff');
-          core.addColorStop(0.72, '#f4f0e9');
-          core.addColorStop(0.87, '#e6d9c7');
-          core.addColorStop(1, '#76615f');
-        }
-        ctx.fillStyle = core;
-        ctx.beginPath();
-        ctx.arc(x, y, radius, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      function drawGeneratedArt(now) {
-        artCtx.clearRect(0, 0, state.width, state.height);
-        if (!state.artImage) return;
-        const x = state.targetX;
-        const y = state.targetY;
-        const radius = Math.min(180, state.width * 0.39, state.height * 0.29) * (1 + state.holdAmount * 0.12);
-        const width = radius * 2;
-        const height = radius * 1.65;
-
-        artCtx.save();
-        artCtx.beginPath();
-        for (let i = 0; i <= 96; i++) {
-          const angle = (i / 96) * Math.PI * 2;
-          const wobble = 1 + Math.sin(angle * 5 + now * 0.001) * 0.035 + Math.sin(angle * 9 - now * 0.0007) * 0.018;
-          const px = x + Math.cos(angle) * radius * wobble;
-          const py = y + Math.sin(angle) * radius * 0.82 * wobble;
-          if (i === 0) artCtx.moveTo(px, py);
-          else artCtx.lineTo(px, py);
-        }
-        artCtx.closePath();
-        artCtx.shadowColor = state.theme === 'dark' ? '#d5e0ff' : '#2a2433';
-        artCtx.shadowBlur = 28;
-        artCtx.clip();
-        artCtx.drawImage(state.artImage, x - width / 2, y - height / 2, width, height);
-        artCtx.fillStyle = state.theme === 'dark' ? '#090c1a22' : '#f2eee766';
-        artCtx.fillRect(x - width / 2, y - height / 2, width, height);
-        artCtx.restore();
-
-        artCtx.save();
-        artCtx.beginPath();
-        for (let i = 0; i <= 96; i++) {
-          const angle = (i / 96) * Math.PI * 2;
-          const wobble = 1 + Math.sin(angle * 5 + now * 0.001) * 0.035 + Math.sin(angle * 9 - now * 0.0007) * 0.018;
-          const px = x + Math.cos(angle) * radius * wobble;
-          const py = y + Math.sin(angle) * radius * 0.82 * wobble;
-          if (i === 0) artCtx.moveTo(px, py);
-          else artCtx.lineTo(px, py);
-        }
-        artCtx.closePath();
-        artCtx.strokeStyle = state.theme === 'dark' ? '#e5ecffbb' : '#25202b99';
-        artCtx.lineWidth = 2;
-        artCtx.shadowColor = artCtx.strokeStyle;
-        artCtx.shadowBlur = 16;
-        artCtx.stroke();
-        artCtx.restore();
-      }
-
-      function drawLiquid(now) {
-        if (state.holding && !state.holdThemeSwitched && now - state.pressStart >= 330) {
-          state.theme = state.theme === 'dark' ? 'light' : 'dark';
-          document.body.classList.toggle('light', state.theme === 'light');
-          state.holdThemeSwitched = true;
-        }
-        const background = state.theme === 'dark' ? '#000000' : '#f2f0eb';
-        const foreground = state.theme === 'dark' ? '#ffffff' : '#111018';
-        ctx.fillStyle = background;
+      function animate() {
+        trackMotion();
+        ctx.fillStyle = '#000';
         ctx.fillRect(0, 0, state.width, state.height);
-        drawStars(now);
         state.agitation *= 0.965;
-        state.holdAmount = Math.max(0, Math.min(1, state.holdAmount + (state.holding ? 0.024 : -0.035)));
 
-        const pulse = 0.5 + Math.sin(now * 0.004) * 0.5;
-        const singularity = state.holdAmount;
-        state.agitation = Math.max(state.agitation, state.gazeIntensity * 0.18);
-        const spread = 14 + state.agitation * 100 + state.gazeIntensity * 20;
-        ctx.filter = 'blur(10px)';
-        ctx.fillStyle = foreground;
+        // Локальная адаптивная логика: сила движения меняет характер и размер жидкости.
+        const mood = state.agitation > 0.58 ? 'ЭНЕРГИЧНО' : state.agitation > 0.2 ? 'ИГРИВО' : 'СПОКОЙНО';
+        status.textContent = state.cameraActive
+          ? `КАМЕРА · ${mood} · ЛОКАЛЬНАЯ АДАПТИВНАЯ МОДЕЛЬ`
+          : `МЫШЬ / КАСАНИЕ · ${mood} · ЛОКАЛЬНАЯ АДАПТИВНАЯ МОДЕЛЬ`;
+
+        ctx.filter = 'blur(12px)';
+        ctx.fillStyle = '#fff';
+        const spread = 12 + state.agitation * 95;
         for (let i = 0; i < particles.length; i++) {
           const p = particles[i];
-          p.angle += 0.012 + state.agitation * 0.065 + singularity * 0.075;
-          const orbit = spread * (1 - singularity * 0.83) + singularity * (8 + p.orbit * 18);
-          const goalX = state.targetX + Math.cos(p.angle + i * 0.21) * orbit;
-          const goalY = state.targetY + Math.sin(p.angle * 1.17 + i * 0.21) * orbit * 0.72;
-          const dx = p.x - state.targetX;
-          const dy = p.y - state.targetY;
-          const swirl = singularity * 0.012;
-          const attraction = singularity * 0.024;
-          p.vx = (p.vx + (goalX - p.x) * (p.speed + singularity * 0.025) - dx * attraction - dy * swirl) * 0.84;
-          p.vy = (p.vy + (goalY - p.y) * (p.speed + singularity * 0.025) - dy * attraction + dx * swirl) * 0.84;
+          p.angle += 0.02 + state.agitation * 0.08;
+          const goalX = state.targetX + Math.cos(p.angle + i) * spread;
+          const goalY = state.targetY + Math.sin(p.angle * 1.3 + i) * spread;
+          p.vx = (p.vx + (goalX - p.x) * p.speed) * 0.82;
+          p.vy = (p.vy + (goalY - p.y) * p.speed) * 0.82;
           p.x += p.vx;
           p.y += p.vy;
           ctx.beginPath();
-          ctx.arc(p.x, p.y, p.radius * (1 + singularity * (0.12 + pulse * 0.13)), 0, Math.PI * 2);
+          ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.filter = 'none';
-        drawSingularity(now);
-        drawGeneratedArt(now);
-      }
-
-      function setStatus(message) {
-        if (state.lastStatus !== message) {
-          status.textContent = message;
-          state.lastStatus = message;
-        }
-      }
-
-      function updateStatus() {
-        if (state.cameraError) return state.cameraError;
-        if (state.agentNote) return state.agentNote;
-        if (state.listening && state.cameraActive) {
-          const camera = state.cameraName || (state.cameraFacingMode === 'user' ? 'ФРОНТАЛЬНАЯ' : 'ЗАДНЯЯ');
-          return state.gazeAvailable ? `ЛЮМ СЛУШАЕТ И ВИДИТ · ${camera} КАМЕРА` : `ЛЮМ СЛУШАЕТ · ИЩУ ЛИЦО · ${camera} КАМЕРА`;
-        }
-        return state.listening ? 'ЛЮМ СЛУШАЕТ · КАМЕРА ВЫКЛЮЧЕНА' : 'ЛЮМ ГОТОВА К ЗАПУСКУ';
-      }
-
-      function speak(message) {
-        if (!('speechSynthesis' in window)) {
-          voiceCaption.textContent = message;
-          return;
-        }
-        const speechId = ++state.speechId;
-        window.speechSynthesis.cancel();
-        state.speaking = true;
-        if (state.recognition && state.listening && state.recognitionActive) state.recognition.stop();
-        const utterance = new SpeechSynthesisUtterance(message);
-        utterance.lang = 'ru-RU';
-        utterance.rate = 1;
-        utterance.onend = utterance.onerror = () => {
-          if (speechId !== state.speechId) return;
-          state.speaking = false;
-          if (state.listening && document.visibilityState === 'visible') startRecognition();
-        };
-        window.speechSynthesis.speak(utterance);
-      }
-
-      function showBrowserWindow(title, text, sources = []) {
-        const bar = document.createElement('div');
-        bar.className = 'agent-window-bar';
-        const light = document.createElement('span');
-        light.className = 'agent-window-light';
-        const heading = document.createElement('span');
-        heading.textContent = title;
-        const close = document.createElement('button');
-        close.className = 'agent-window-close';
-        close.type = 'button';
-        close.setAttribute('aria-label', 'Закрыть окно агента');
-        close.textContent = '×';
-        close.addEventListener('click', () => agentOutput.classList.remove('visible'));
-        bar.append(light, heading, close);
-
-        const body = document.createElement('div');
-        body.className = 'agent-window-body';
-        const summary = document.createElement('div');
-        summary.textContent = text;
-        body.append(summary);
-        for (const source of sources) {
-          if (!source.url?.startsWith('https://')) continue;
-          const link = document.createElement('a');
-          link.href = source.url;
-          link.target = '_blank';
-          link.rel = 'noopener noreferrer';
-          link.textContent = source.title || 'Открыть источник';
-          body.append(link);
-        }
-        agentOutput.replaceChildren(bar, body);
-        agentOutput.classList.add('visible');
-      }
-      function captureCameraFrame() {
-        if (!state.cameraActive || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return '';
-        visionCtx.drawImage(video, 0, 0, visionCanvas.width, visionCanvas.height);
-        return visionCanvas.toDataURL('image/jpeg', 0.55);
-      }
-
-      function showAgentResponse(reply, sources, images) {
-        showBrowserWindow(sources?.length ? 'ОКНО АГЕНТА · ИНТЕРНЕТ' : 'ОКНО АГЕНТА · ЛЮМ', reply, sources || []);
-        for (const dataUrl of images || []) {
-          if (!dataUrl.startsWith('data:image/')) continue;
-          const image = new Image();
-          image.onload = () => { state.artImage = image; };
-          image.src = dataUrl;
-        }
-      }
-
-      async function sendAgentRequest(text, { passive = false, draw = false, imageDataUrl = '' } = {}) {
-        if (state.agentBusy) {
-          if (!passive) speak('Я ещё обрабатываю предыдущий запрос. Попробуйте через секунду.');
-          return;
-        }
-
-        const history = [...state.agentMessages, { role: 'user', content: text }].slice(-10);
-        state.agentBusy = true;
-        state.agentNote = passive ? 'ЛЮМ АНАЛИЗИРУЕТ КАДР' : 'ЛЮМ СЛУШАЕТ И ДУМАЕТ';
-        state.lastStatus = '';
-        state.agentController = new AbortController();
-        try {
-          const response = await fetch(`${state.agentEndpoint}/api/chat`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ messages: history, imageDataUrl, generateImage: draw, allowWebSearch: !passive }),
-            signal: state.agentController.signal
-          });
-          const result = await response.json();
-          if (!response.ok) throw new Error(result.error || `AI Worker returned ${response.status}`);
-          const reply = (result.reply || '').trim();
-          if (!reply) throw new Error('AI Agent returned an empty reply');
-          state.agentMessages = [...history, { role: 'assistant', content: reply }].slice(-10);
-          if (!passive || reply !== '[NO_UPDATE]') showAgentResponse(reply, result.sources, result.images);
-          if (passive) {
-            if (reply !== '[NO_UPDATE]') {
-              state.lastVisionSummary = reply;
-              speak(reply);
-            } else state.agentNote = '';
-          } else {
-            state.agentNote = '';
-            speak(reply);
-          }
-        } catch (error) {
-          if (error.name !== 'AbortError') {
-            state.agentNote = error.message || 'ОШИБКА ПОДКЛЮЧЕНИЯ AI WORKER';
-            state.lastStatus = '';
-            if (!passive) speak('Не удалось связаться с AI-агентом. Проверьте подключение к интернету.');
-          }
-        } finally {
-          state.agentBusy = false;
-          state.agentController = null;
-          state.lastStatus = '';
-        }
-      }
-
-      function handleVoiceCommand(transcript) {
-        const text = transcript.toLowerCase().trim();
-        if (!text) return;
-        voiceCaption.textContent = `ВЫ СКАЗАЛИ: «${transcript.trim()}»`;
-        if (/(выключи|останови|пауза).*(агент|люм)/.test(text)) {
-          state.listening = false;
-          state.cameraWanted = false;
-          clearTimeout(state.recognitionRetry);
-          state.recognition?.stop();
-          state.agentController?.abort();
-          window.speechSynthesis?.cancel();
-          state.speechId++;
-          state.speaking = false;
-          stopCamera('');
-          document.body.classList.remove('agent-active');
-          speak('Люм отключена. Нажмите один раз, чтобы включить её снова.');
-        } else if (/(переключи|переключить|поменяй|сменить|другую).*(камер)/.test(text)) {
-          void switchCamera();
-        } else if (/(включи|поставь).*(задн|основн|тылов).*(камер)/.test(text)) {
-          void setCameraFacing('environment');
-        } else if (/(включи|поставь).*(передн|фронт|селфи).*(камер)/.test(text)) {
-          void setCameraFacing('user');
-        } else if (/(привет|здравствуй|добрый день)/.test(text)) {
-          speak('Привет. Я Люм. Скажите, что найти или нарисовать, либо просто задайте вопрос.');
-        } else if (/(помощь|что ты умеешь)/.test(text)) {
-          speak('Я отвечаю на вопросы, ищу в интернете, рисую и наблюдаю через камеру. Скажите: переключи камеру, включи фронтальную или заднюю, выключи камеру или выключи Люм.');
-        } else if (/(выключи|останови).*(камер|взгляд)/.test(text)) {
-          if (state.cameraActive || state.cameraPending) disableCamera();
-          speak('Камера выключена.');
-        } else if (/(включи|запусти).*(камер|взгляд)/.test(text)) {
-          state.cameraWanted = true;
-          if (!state.cameraActive && !state.cameraPending) void enableCamera();
-          speak('Включаю камеру.');
-        } else if (/(светл|бел).*тем/.test(text)) {
-          state.theme = 'light';
-          document.body.classList.add('light');
-          speak('Включила светлую тему.');
-        } else if (/(тёмн|темн|чёрн|черн).*тем/.test(text)) {
-          state.theme = 'dark';
-          document.body.classList.remove('light');
-          speak('Включила тёмную тему.');
-        } else {
-          const search = text.match(/(?:найди|поищи|загугли|поискать)\s+(.+)/);
-          if (search?.[1]) {
-            void sendAgentRequest(`Найди в интернете и кратко ответь: ${search[1]}`, { imageDataUrl: captureCameraFrame() });
-          } else {
-            const draw = /(нарисуй|создай изображение|сгенерируй изображение|изобрази)/.test(text);
-            void sendAgentRequest(transcript, { draw, imageDataUrl: captureCameraFrame() });
-          }
-        }
-      }
-
-      function startRecognition() {
-        if (!state.recognition || !state.listening || state.speaking || state.recognitionActive || state.recognitionStarting || document.visibilityState !== 'visible') return;
-        try {
-          state.recognitionStarting = true;
-          state.recognition.start();
-        } catch (error) {
-          state.recognitionStarting = false;
-          if (error.name !== 'InvalidStateError') {
-            voiceCaption.textContent = 'НЕ УДАЛОСЬ ВКЛЮЧИТЬ МИКРОФОН. ПРОВЕРЬТЕ РАЗРЕШЕНИЕ БРАУЗЕРА.';
-            console.error('Speech recognition could not start:', error);
-            clearTimeout(state.recognitionRetry);
-            state.recognitionRetry = setTimeout(startRecognition, 4000);
-          }
-        }
-      }
-
-      function setupVoice() {
-        const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!Recognition) {
-          voiceCaption.textContent = 'РАСПОЗНАВАНИЕ РЕЧИ НЕДОСТУПНО В ЭТОМ БРАУЗЕРЕ. ОТКРОЙТЕ СТРАНИЦУ В CHROME И РАЗРЕШИТЕ МИКРОФОН.';
-          state.agentNote = 'ГОЛОС НЕ ПОДДЕРЖИВАЕТСЯ БРАУЗЕРОМ';
-          state.lastStatus = '';
-          return false;
-        }
-        const recognition = new Recognition();
-        recognition.lang = 'ru-RU';
-        recognition.continuous = true;
-        recognition.interimResults = true;
-        recognition.maxAlternatives = 1;
-        recognition.onstart = () => {
-          state.recognitionStarting = false;
-          state.recognitionActive = true;
-          state.recognitionRetryDelay = 500;
-          voiceCaption.textContent = 'СЛУШАЮ ВАС · МОЖНО ГОВОРИТЬ';
-          if (state.cameraWanted && !state.cameraActive && !state.cameraPending) void startPreferredCamera();
-        };
-        recognition.onresult = (event) => {
-          for (let i = event.resultIndex; i < event.results.length; i++) {
-            const transcript = event.results[i][0].transcript.trim();
-            if (!transcript) continue;
-            voiceCaption.textContent = event.results[i].isFinal
-              ? `УСЛЫШАЛА: «${transcript}»`
-              : `СЛУШАЮ: «${transcript}…»`;
-            if (event.results[i].isFinal) handleVoiceCommand(transcript);
-          }
-        };
-        recognition.onerror = (event) => {
-          if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-            state.listening = false;
-            state.cameraWanted = false;
-            state.recognitionActive = false;
-            document.body.classList.remove('agent-active');
-            stopCamera('');
-            voiceCaption.textContent = 'МИКРОФОН ЗАПРЕЩЁН. РАЗРЕШИТЕ ЕГО ДЛЯ ЭТОГО САЙТА В НАСТРОЙКАХ БРАУЗЕРА.';
-            state.agentNote = 'НЕТ ДОСТУПА К МИКРОФОНУ';
-            state.lastStatus = '';
-          } else if (event.error === 'audio-capture') {
-            voiceCaption.textContent = 'МИКРОФОН НЕ НАЙДЕН ИЛИ ЗАНЯТ ДРУГИМ ПРИЛОЖЕНИЕМ.';
-          } else if (event.error === 'network') {
-            voiceCaption.textContent = 'СЛУЖБА РАСПОЗНАВАНИЯ НЕДОСТУПНА. ПРОВЕРЬТЕ ИНТЕРНЕТ.';
-            state.recognitionRetryDelay = 4000;
-          } else if (event.error === 'no-speech') {
-            voiceCaption.textContent = 'НЕ УСЛЫШАЛА РЕЧЬ · ПРОДОЛЖАЮ СЛУШАТЬ';
-          }
-        };
-        recognition.onend = () => {
-          state.recognitionActive = false;
-          state.recognitionStarting = false;
-          if (state.listening && !state.speaking && document.visibilityState === 'visible') {
-            clearTimeout(state.recognitionRetry);
-            state.recognitionRetry = setTimeout(startRecognition, state.recognitionRetryDelay);
-          }
-        };
-        state.recognition = recognition;
-        return true;
-      }
-
-      activateButton.addEventListener('click', () => {
-        if (!state.recognition && !setupVoice()) return;
-        state.listening = true;
-        state.cameraWanted = true;
-        state.agentNote = '';
-        state.lastVisionRequest = Date.now() - 20_000;
-        document.body.classList.add('agent-active');
-        voiceCaption.textContent = 'ПОДКЛЮЧАЮ МИКРОФОН…';
-        startRecognition();
-        if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
-      });
-
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') {
-          startRecognition();
-          if (state.listening && state.cameraWanted && !state.cameraActive && !state.cameraPending) void enableCamera();
-        }
-        else if (state.listening) state.recognition?.stop();
-      });
-
-      window.setInterval(() => {
-        if (!state.listening || !state.agentEndpoint || !state.cameraActive || state.agentBusy || document.visibilityState !== 'visible') return;
-        if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || Date.now() - state.lastVisionRequest < 20_000) return;
-        state.lastVisionRequest = Date.now();
-        const previous = state.lastVisionSummary ? `Предыдущее наблюдение: ${state.lastVisionSummary}.` : '';
-        const prompt = `Пассивный обзор кадра. ${previous} Если сцена существенно не изменилась, ответь ровно [NO_UPDATE]. Если произошло важное изменение, опиши его одним спокойным предложением.`;
-        void sendAgentRequest(prompt, { passive: true, imageDataUrl: captureCameraFrame() });
-      }, 5_000);
-
-      function animate(now) {
-        trackHandMotion(now);
-        trackGaze(now);
-        drawLiquid(now);
-        setStatus(updateStatus());
         requestAnimationFrame(animate);
       }
       requestAnimationFrame(animate);
