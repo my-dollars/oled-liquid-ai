@@ -24,13 +24,8 @@
     #status { max-width: min(460px, 92vw); min-height: 1.2em; color: #aab4ca; font-size: 10px; letter-spacing: .08em; text-align: center; text-shadow: 0 1px 6px #000; }
     #voice-caption { max-width: min(460px, 92vw); min-height: 1.3em; color: #e2e8f7; font-size: 13px; line-height: 1.45; text-align: center; text-shadow: 0 1px 8px #000; }
     #privacy-note { max-width: min(460px, 92vw); color: #9ca6bb; font-size: 10px; line-height: 1.4; text-align: center; }
-    body.agent-active #agent-settings, body.agent-active #privacy-note { display: none; }
+    body.agent-active #privacy-note { display: none; }
     #cam { display: none; }
-    #agent-settings { width: min(440px, 95vw); color: #9ca6bb; font-size: 10px; text-align: center; }
-    #agent-settings summary { padding: 5px; cursor: pointer; list-style: none; opacity: .7; }
-    #agent-settings summary::-webkit-details-marker { display: none; }
-    #agent-config { display: grid; gap: 7px; padding: 8px; border: 1px solid #444; border-radius: 12px; background: #080808ed; }
-    #agent-config input { min-width: 0; height: 38px; padding: 0 12px; border: 1px solid #343434; border-radius: 18px; background: #080808; color: #fff; font: inherit; font-size: 13px; user-select: text; -webkit-user-select: text; touch-action: auto; }
     #agent-output { position: fixed; z-index: 2; top: max(16px, env(safe-area-inset-top)); left: 50%; width: min(460px, 92vw); max-height: min(32vh, 280px); overflow: auto; transform: translate(-50%, -10px) scale(.98); opacity: 0; visibility: hidden; border: 1px solid #aebfe055; border-radius: 16px; background: #090c16d9; color: #f2f4ff; box-shadow: 0 12px 48px #0009, inset 0 1px #ffffff18; backdrop-filter: blur(18px); font-size: 13px; line-height: 1.5; pointer-events: auto; transition: opacity .25s ease, transform .25s ease, visibility .25s; }
     #agent-output.visible { transform: translate(-50%, 0) scale(1); opacity: 1; visibility: visible; }
     .agent-window-bar { position: sticky; top: 0; display: flex; align-items: center; gap: 9px; padding: 9px 12px; border-bottom: 1px solid #ffffff20; background: #101522eF; color: #dce5ff; font-size: 10px; letter-spacing: .11em; }
@@ -43,9 +38,6 @@
     body.light .controls button { background: #f7f5f0; border-color: #999; color: #111; }
     body.light #status, body.light #voice-caption { color: #333; text-shadow: none; }
     body.light #privacy-note { color: #555; }
-    body.light #agent-settings { color: #333; }
-    body.light #agent-config { background: #f8f6f0ed; border-color: #aaa; }
-    body.light #agent-config input { background: #f7f5f0; border-color: #999; color: #111; }
     body.light #agent-output { background: #f8f6f0ed; color: #17151a; border-color: #5b536844; box-shadow: 0 12px 48px #332b2533; }
     body.light .agent-window-bar { background: #ebe8e2; color: #292633; border-color: #332b2522; }
     body.light .agent-window-body a { color: #344b88; }
@@ -60,15 +52,7 @@
     <div id="status" role="status" aria-live="polite">ЛЮМ ГОТОВА К ЗАПУСКУ</div>
     <div id="voice-caption" aria-live="polite">Разрешите микрофон и камеру одним нажатием — дальше я буду работать сама</div>
     <button id="activate-button" type="button">АКТИВИРОВАТЬ ЛЮМ</button>
-    <div id="privacy-note">При подключённом AI-сервере уменьшенный снимок камеры отправляется на анализ примерно раз в 20 секунд.</div>
-    <details id="agent-settings">
-      <summary>НАСТРОЙКА AI-СЕРВЕРА</summary>
-      <form id="agent-config">
-        <input id="worker-url" type="url" autocomplete="url" placeholder="https://ваш-worker.workers.dev" aria-label="Адрес Cloudflare Worker">
-        <input id="worker-password" type="password" autocomplete="off" placeholder="Код доступа AI_APP_PASSWORD" aria-label="Код доступа к AI Worker">
-        <button type="submit">СОХРАНИТЬ</button>
-      </form>
-    </details>
+    <div id="privacy-note">После активации голосовые запросы и уменьшенные снимки камеры передаются AI Worker и GigaChat.</div>
   </main>
   <section id="agent-output" aria-live="polite" aria-label="Окно ответа AI-агента"></section>
   <script>
@@ -83,9 +67,6 @@
       const activateButton = document.querySelector('#activate-button');
       const status = document.querySelector('#status');
       const voiceCaption = document.querySelector('#voice-caption');
-      const agentConfig = document.querySelector('#agent-config');
-      const workerUrlInput = document.querySelector('#worker-url');
-      const workerPasswordInput = document.querySelector('#worker-password');
       const agentOutput = document.querySelector('#agent-output');
       const scanCanvas = document.createElement('canvas');
       const scanCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
@@ -110,17 +91,11 @@
         recognitionActive: false, recognitionStarting: false, recognitionRetry: null,
         recognitionRetryDelay: 500, speechId: 0,
         lastStatus: '', theme: 'dark', lastHandAnalysis: 0,
-        agentEndpoint: '',
+        agentEndpoint: 'https://oled-liquid-ai.404python3.workers.dev',
         agentMessages: [], agentBusy: false, agentController: null,
         agentNote: '', lastVisionSummary: '', lastVisionRequest: 0,
         artImage: null
       };
-      try {
-        state.agentEndpoint = localStorage.getItem('oled-agent-endpoint') || '';
-      } catch (error) {
-        console.warn('AI Worker URL could not be loaded from local storage:', error);
-      }
-      workerUrlInput.value = state.agentEndpoint;
       const particles = Array.from({ length: 64 }, () => ({
         x: 0, y: 0, vx: 0, vy: 0, radius: 5 + Math.random() * 15,
         speed: 0.025 + Math.random() * 0.035, angle: Math.random() * Math.PI * 2,
@@ -763,29 +738,6 @@
         agentOutput.replaceChildren(bar, body);
         agentOutput.classList.add('visible');
       }
-      agentConfig.addEventListener('submit', (event) => {
-        event.preventDefault();
-        try {
-          const endpoint = new URL(workerUrlInput.value.trim());
-          if (endpoint.protocol !== 'https:' && endpoint.hostname !== 'localhost' && endpoint.hostname !== '127.0.0.1') {
-            throw new Error('Worker URL must use HTTPS');
-          }
-          state.agentEndpoint = endpoint.origin;
-          localStorage.setItem('oled-agent-endpoint', state.agentEndpoint);
-          state.agentNote = 'АДРЕС AI WORKER СОХРАНЁН';
-          state.lastStatus = '';
-          window.setTimeout(() => {
-            if (state.agentNote === 'АДРЕС AI WORKER СОХРАНЁН') {
-              state.agentNote = '';
-              state.lastStatus = '';
-            }
-          }, 3000);
-        } catch (error) {
-          state.agentNote = error instanceof TypeError ? 'УКАЖИТЕ КОРРЕКТНЫЙ URL WORKER' : error.message;
-          state.lastStatus = '';
-        }
-      });
-
       function captureCameraFrame() {
         if (!state.cameraActive || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return '';
         visionCtx.drawImage(video, 0, 0, visionCanvas.width, visionCanvas.height);
@@ -803,19 +755,12 @@
       }
 
       async function sendAgentRequest(text, { passive = false, draw = false, imageDataUrl = '' } = {}) {
-        if (!state.agentEndpoint) {
-          state.agentNote = 'ДОБАВЬТЕ АДРЕС WORKER И КОД ДОСТУПА В НАСТРОЙКАХ';
-          state.lastStatus = '';
-          if (!passive) speak('Сначала подключите Cloudflare Worker в настройках агента.');
-          return;
-        }
         if (state.agentBusy) {
           if (!passive) speak('Я ещё обрабатываю предыдущий запрос. Попробуйте через секунду.');
           return;
         }
 
         const history = [...state.agentMessages, { role: 'user', content: text }].slice(-10);
-        const password = workerPasswordInput.value.trim();
         state.agentBusy = true;
         state.agentNote = passive ? 'ЛЮМ АНАЛИЗИРУЕТ КАДР' : 'ЛЮМ СЛУШАЕТ И ДУМАЕТ';
         state.lastStatus = '';
@@ -823,10 +768,7 @@
         try {
           const response = await fetch(`${state.agentEndpoint}/api/chat`, {
             method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...(password ? { Authorization: `Bearer ${password}` } : {})
-            },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ messages: history, imageDataUrl, generateImage: draw, allowWebSearch: !passive }),
             signal: state.agentController.signal
           });
@@ -849,7 +791,7 @@
           if (error.name !== 'AbortError') {
             state.agentNote = error.message || 'ОШИБКА ПОДКЛЮЧЕНИЯ AI WORKER';
             state.lastStatus = '';
-            if (!passive) speak('Не удалось связаться с AI-агентом. Проверьте адрес Worker и код доступа.');
+            if (!passive) speak('Не удалось связаться с AI-агентом. Проверьте подключение к интернету.');
           }
         } finally {
           state.agentBusy = false;
@@ -902,24 +844,10 @@
         } else {
           const search = text.match(/(?:найди|поищи|загугли|поискать)\s+(.+)/);
           if (search?.[1]) {
-            if (state.agentEndpoint) {
-              void sendAgentRequest(`Найди в интернете и кратко ответь: ${search[1]}`, { imageDataUrl: captureCameraFrame() });
-            } else {
-              const query = search[1].trim();
-              const link = {
-                title: `Искать: ${query}`,
-                url: `https://www.google.com/search?q=${encodeURIComponent(query)}`
-              };
-              showBrowserWindow('ОКНО АГЕНТА · ПОИСК', 'Подключите AI Worker для ответов и поиска прямо здесь. Пока можно открыть результаты поиска по ссылке.', [link]);
-              speak('Показываю окно поиска внутри сцены. Подключите AI Worker, чтобы я могла сама прочитать и пересказать результаты.');
-            }
+            void sendAgentRequest(`Найди в интернете и кратко ответь: ${search[1]}`, { imageDataUrl: captureCameraFrame() });
           } else {
-            if (state.agentEndpoint) {
-              const draw = /(нарисуй|создай изображение|сгенерируй изображение|изобрази)/.test(text);
-              void sendAgentRequest(transcript, { draw, imageDataUrl: captureCameraFrame() });
-            } else {
-              speak('Чтобы отвечать на вопросы и говорить о том, что вижу, сначала подключите Cloudflare Worker в настройках.');
-            }
+            const draw = /(нарисуй|создай изображение|сгенерируй изображение|изобрази)/.test(text);
+            void sendAgentRequest(transcript, { draw, imageDataUrl: captureCameraFrame() });
           }
         }
       }

@@ -42,6 +42,26 @@ test('chat requests require the app password before contacting GigaChat', async 
   assert.equal(response.status, 401);
 });
 
+test('public access mode accepts chat requests without an app password', async (context) => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.includes('/api/v2/oauth')) return Response.json({ access_token: 'test-access-token' });
+    if (url.endsWith('/chat/completions')) {
+      return Response.json({ choices: [{ message: { content: 'Привет!' } }] });
+    }
+    throw new Error(`Unexpected upstream request: ${url}`);
+  };
+  context.after(() => { globalThis.fetch = originalFetch; });
+  const response = await worker.fetch(request('/api/chat', {
+    method: 'POST',
+    password: '',
+    body: { messages: [{ role: 'user', content: 'Привет' }] }
+  }), { ...env, AI_PUBLIC_ACCESS: 'true' });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).reply, 'Привет!');
+});
+
 test('vision and image-generation requests upload and clean up temporary files', async (context) => {
   const originalFetch = globalThis.fetch;
   const upstreamRequests = [];

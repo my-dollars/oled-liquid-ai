@@ -273,10 +273,12 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
     if (url.pathname === '/health' && request.method === 'GET') return jsonResponse({ ok: true }, 200, headers);
     if (url.pathname !== '/api/chat' || request.method !== 'POST') return jsonResponse({ error: 'Not found' }, 404, headers);
-    if (!env.AI_APP_PASSWORD) return jsonResponse({ error: 'AI app password is not configured' }, 503, headers);
-    const authorization = request.headers.get('Authorization') || '';
-    const suppliedPassword = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
-    if (!constantTimeEqual(suppliedPassword, env.AI_APP_PASSWORD)) return jsonResponse({ error: 'Unauthorized' }, 401, headers);
+    if (env.AI_PUBLIC_ACCESS !== 'true') {
+      if (!env.AI_APP_PASSWORD) return jsonResponse({ error: 'AI app password is not configured' }, 503, headers);
+      const authorization = request.headers.get('Authorization') || '';
+      const suppliedPassword = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+      if (!constantTimeEqual(suppliedPassword, env.AI_APP_PASSWORD)) return jsonResponse({ error: 'Unauthorized' }, 401, headers);
+    }
     if (!checkRateLimit(request)) return jsonResponse({ error: 'Rate limit exceeded; try again shortly' }, 429, headers);
 
     try {
