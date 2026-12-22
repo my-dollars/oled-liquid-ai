@@ -11,7 +11,9 @@
     * { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
     html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #000; }
     body { touch-action: none; color: #fff; }
-    #liquid { position: fixed; inset: 0; display: block; width: 100%; height: 100%; background: #000; filter: contrast(16) brightness(1.05); touch-action: none; }
+    #liquid, #art-layer { position: fixed; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
+    #liquid { z-index: 0; background: #000; filter: contrast(16) brightness(1.05); }
+    #art-layer { z-index: 1; pointer-events: none; }
     .controls { position: fixed; z-index: 2; inset: auto 0 max(12px, env(safe-area-inset-bottom)) 0; display: grid; justify-items: center; gap: 9px; padding: 12px; pointer-events: none; }
     .button-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: 100%; }
     .controls button, .search-form button { pointer-events: auto; min-height: 42px; padding: 0 15px; border: 1px solid #494949; border-radius: 999px; background: #090909; color: #fff; font: inherit; font-size: 12px; letter-spacing: .04em; cursor: pointer; touch-action: manipulation; }
@@ -25,6 +27,12 @@
     .search-form button { min-height: 40px; }
     #search-result { min-height: 1.2em; color: #c9c9c9; font-size: 12px; pointer-events: auto; }
     #search-result a { color: inherit; }
+    #agent-settings { width: min(440px, 95vw); color: #aaa; font-size: 11px; text-align: center; pointer-events: auto; }
+    #agent-settings summary { padding: 5px; cursor: pointer; }
+    #agent-config { display: grid; gap: 7px; padding: 8px; border: 1px solid #444; border-radius: 12px; background: #080808ed; }
+    #agent-config input { min-width: 0; height: 38px; padding: 0 12px; border: 1px solid #343434; border-radius: 18px; background: #080808; color: #fff; font: inherit; font-size: 13px; user-select: text; -webkit-user-select: text; touch-action: auto; }
+    #agent-output { max-width: min(440px, 95vw); max-height: 18vh; overflow: auto; color: #ddd; font-size: 12px; line-height: 1.4; text-align: center; pointer-events: auto; text-shadow: 0 1px 5px #000; }
+    #agent-output a { color: inherit; }
     #calibration { position: fixed; z-index: 3; inset: 0; display: none; touch-action: manipulation; }
     #calibration.active { display: block; }
     #calibration-message { position: absolute; top: max(20px, env(safe-area-inset-top)); left: 50%; width: min(90vw, 460px); transform: translateX(-50%); padding: 12px 16px; border: 1px solid #444; border-radius: 14px; background: #080808eF; color: #fff; font-size: 14px; line-height: 1.5; text-align: center; }
@@ -34,6 +42,10 @@
     body.light #liquid { background: #f2f0eb; filter: contrast(16) brightness(.95); }
     body.light .controls button, body.light .search-form button, body.light .search-form input { background: #f7f5f0; border-color: #999; color: #111; }
     body.light #status, body.light #search-result { color: #333; text-shadow: none; }
+    body.light #agent-settings { color: #333; }
+    body.light #agent-config { background: #f8f6f0ed; border-color: #aaa; }
+    body.light #agent-config input { background: #f7f5f0; border-color: #999; color: #111; }
+    body.light #agent-output { color: #111; text-shadow: none; }
     body.light #calibration-message { background: #f8f6f0ed; color: #111; border-color: #aaa; }
     body.light #calibration-dot { border-color: #111; background: #1113; box-shadow: 0 0 24px #111; }
     @media (max-height: 600px) { .controls { gap: 5px; padding: 6px; } .controls button { min-height: 36px; } .search-form input { height: 34px; } .search-form button { min-height: 34px; } }
@@ -41,17 +53,27 @@
 </head>
 <body>
   <canvas id="liquid" aria-label="Интерактивная космическая жидкость; касание меняет цвет, удержание создаёт сингулярность"></canvas>
+  <canvas id="art-layer" aria-hidden="true"></canvas>
   <video id="cam" autoplay playsinline muted></video>
   <main class="controls">
     <div class="button-row">
       <button id="camera-button" type="button">ВКЛЮЧИТЬ КАМЕРУ И ВЗГЛЯД</button>
       <button id="calibrate-button" type="button" disabled>КАЛИБРОВАТЬ ВЗГЛЯД</button>
-      <button id="voice-button" type="button">ВКЛЮЧИТЬ ГОЛОС</button>
+      <button id="voice-button" type="button">ЗАПУСТИТЬ AI-АГЕНТА</button>
     </div>
     <div id="status" role="status" aria-live="polite">КАСАНИЕ МЕНЯЕТ ТЕМУ · УДЕРЖИВАЙТЕ ДЛЯ СИНГУЛЯРНОСТИ</div>
+    <details id="agent-settings">
+      <summary>ПОДКЛЮЧИТЬ GIGACHAT WORKER</summary>
+      <form id="agent-config">
+        <input id="worker-url" type="url" autocomplete="url" placeholder="https://ваш-worker.workers.dev" aria-label="Адрес Cloudflare Worker">
+        <input id="worker-password" type="password" autocomplete="off" placeholder="Код доступа AI_APP_PASSWORD" aria-label="Код доступа к AI Worker">
+        <button type="submit">СОХРАНИТЬ ПОДКЛЮЧЕНИЕ</button>
+      </form>
+    </details>
+    <div id="agent-output" aria-live="polite"></div>
     <form id="search-form" class="search-form">
-      <input id="search-input" type="search" placeholder="Попросите найти в интернете…" aria-label="Поиск в интернете">
-      <button type="submit">ИСКАТЬ</button>
+      <input id="search-input" type="search" placeholder="Спросите агента или: нарисуй …" aria-label="Сообщение AI-агенту">
+      <button type="submit">ОТПРАВИТЬ</button>
     </form>
     <div id="search-result" aria-live="polite"></div>
   </main>
@@ -66,6 +88,8 @@
 
       const canvas = document.querySelector('#liquid');
       const ctx = canvas.getContext('2d');
+      const artCanvas = document.querySelector('#art-layer');
+      const artCtx = artCanvas.getContext('2d');
       const video = document.querySelector('#cam');
       const cameraButton = document.querySelector('#camera-button');
       const calibrateButton = document.querySelector('#calibrate-button');
@@ -74,6 +98,10 @@
       const searchForm = document.querySelector('#search-form');
       const searchInput = document.querySelector('#search-input');
       const searchResult = document.querySelector('#search-result');
+      const agentConfig = document.querySelector('#agent-config');
+      const workerUrlInput = document.querySelector('#worker-url');
+      const workerPasswordInput = document.querySelector('#worker-password');
+      const agentOutput = document.querySelector('#agent-output');
       const calibration = document.querySelector('#calibration');
       const calibrationDot = document.querySelector('#calibration-dot');
       const calibrationMessage = document.querySelector('#calibration-message');
@@ -82,6 +110,10 @@
       const scanCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
       const scanWidth = scanCanvas.width = 64;
       const scanHeight = scanCanvas.height = 48;
+      const visionCanvas = document.createElement('canvas');
+      const visionCtx = visionCanvas.getContext('2d');
+      visionCanvas.width = 256;
+      visionCanvas.height = 192;
       const calibrationTargets = [
         { x: 0.12, y: 0.16 }, { x: 0.88, y: 0.16 }, { x: 0.5, y: 0.5 },
         { x: 0.12, y: 0.84 }, { x: 0.88, y: 0.84 }
@@ -96,8 +128,18 @@
         lastFaceDetection: 0, lastGazeDetection: 0, calibrating: false,
         calibrationIndex: 0, calibrationSamples: [], calibrationPairs: [],
         gazeTransform: null, recognition: null, listening: false, speaking: false,
-        lastStatus: '', theme: 'dark', lastHandAnalysis: 0
+        lastStatus: '', theme: 'dark', lastHandAnalysis: 0,
+        agentEndpoint: '',
+        agentMessages: [], agentBusy: false, agentController: null,
+        agentNote: '', lastVisionSummary: '', lastVisionRequest: 0,
+        artImage: null
       };
+      try {
+        state.agentEndpoint = localStorage.getItem('oled-agent-endpoint') || '';
+      } catch (error) {
+        console.warn('AI Worker URL could not be loaded from local storage:', error);
+      }
+      workerUrlInput.value = state.agentEndpoint;
       const particles = Array.from({ length: 64 }, () => ({
         x: 0, y: 0, vx: 0, vy: 0, radius: 5 + Math.random() * 15,
         speed: 0.025 + Math.random() * 0.035, angle: Math.random() * Math.PI * 2,
@@ -115,6 +157,9 @@
         canvas.width = Math.round(state.width * dpr);
         canvas.height = Math.round(state.height * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        artCanvas.width = Math.round(state.width * dpr);
+        artCanvas.height = Math.round(state.height * dpr);
+        artCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
         if (!state.targetX && !state.targetY) {
           state.targetX = state.width / 2;
           state.targetY = state.height / 2;
@@ -552,6 +597,53 @@
         ctx.fill();
       }
 
+      function drawGeneratedArt(now) {
+        artCtx.clearRect(0, 0, state.width, state.height);
+        if (!state.artImage) return;
+        const x = state.targetX;
+        const y = state.targetY;
+        const radius = Math.min(180, state.width * 0.39, state.height * 0.29) * (1 + state.holdAmount * 0.12);
+        const width = radius * 2;
+        const height = radius * 1.65;
+
+        artCtx.save();
+        artCtx.beginPath();
+        for (let i = 0; i <= 96; i++) {
+          const angle = (i / 96) * Math.PI * 2;
+          const wobble = 1 + Math.sin(angle * 5 + now * 0.001) * 0.035 + Math.sin(angle * 9 - now * 0.0007) * 0.018;
+          const px = x + Math.cos(angle) * radius * wobble;
+          const py = y + Math.sin(angle) * radius * 0.82 * wobble;
+          if (i === 0) artCtx.moveTo(px, py);
+          else artCtx.lineTo(px, py);
+        }
+        artCtx.closePath();
+        artCtx.shadowColor = state.theme === 'dark' ? '#d5e0ff' : '#2a2433';
+        artCtx.shadowBlur = 28;
+        artCtx.clip();
+        artCtx.drawImage(state.artImage, x - width / 2, y - height / 2, width, height);
+        artCtx.fillStyle = state.theme === 'dark' ? '#090c1a22' : '#f2eee766';
+        artCtx.fillRect(x - width / 2, y - height / 2, width, height);
+        artCtx.restore();
+
+        artCtx.save();
+        artCtx.beginPath();
+        for (let i = 0; i <= 96; i++) {
+          const angle = (i / 96) * Math.PI * 2;
+          const wobble = 1 + Math.sin(angle * 5 + now * 0.001) * 0.035 + Math.sin(angle * 9 - now * 0.0007) * 0.018;
+          const px = x + Math.cos(angle) * radius * wobble;
+          const py = y + Math.sin(angle) * radius * 0.82 * wobble;
+          if (i === 0) artCtx.moveTo(px, py);
+          else artCtx.lineTo(px, py);
+        }
+        artCtx.closePath();
+        artCtx.strokeStyle = state.theme === 'dark' ? '#e5ecffbb' : '#25202b99';
+        artCtx.lineWidth = 2;
+        artCtx.shadowColor = artCtx.strokeStyle;
+        artCtx.shadowBlur = 16;
+        artCtx.stroke();
+        artCtx.restore();
+      }
+
       function drawLiquid(now) {
         if (state.holding && !state.holdThemeSwitched && now - state.pressStart >= 330) {
           state.theme = state.theme === 'dark' ? 'light' : 'dark';
@@ -591,6 +683,7 @@
         }
         ctx.filter = 'none';
         drawSingularity(now);
+        drawGeneratedArt(now);
       }
 
       function setStatus(message) {
@@ -602,6 +695,7 @@
 
       function updateStatus() {
         if (state.cameraError) return state.cameraError;
+        if (state.agentNote) return state.agentNote;
         const mode = state.gazeAvailable ? (state.gazeTransform ? 'ВЗГЛЯД ОТКАЛИБРОВАН' : 'ВЗГЛЯД · НАСТРОЙТЕ КАЛИБРОВКУ') : state.cameraActive ? 'КАМЕРА ВКЛЮЧЕНА · ИЩУ ЛИЦО' : 'КАМЕРА ВЫКЛЮЧЕНА';
         const voice = state.listening ? 'ГОЛОС АКТИВЕН' : 'ГОЛОС ВЫКЛЮЧЕН';
         const hold = state.holding ? '· СИНГУЛЯРНОСТЬ ЗАСАСЫВАЕТ СВЕТ' : '· КАСАНИЕ МЕНЯЕТ ТЕМУ';
@@ -633,12 +727,123 @@
         link.textContent = `Открыть результаты поиска: ${cleanQuery}`;
         searchResult.replaceChildren(link);
       }
+      agentConfig.addEventListener('submit', (event) => {
+        event.preventDefault();
+        try {
+          const endpoint = new URL(workerUrlInput.value.trim());
+          if (endpoint.protocol !== 'https:' && endpoint.hostname !== 'localhost' && endpoint.hostname !== '127.0.0.1') {
+            throw new Error('Worker URL must use HTTPS');
+          }
+          state.agentEndpoint = endpoint.origin;
+          localStorage.setItem('oled-agent-endpoint', state.agentEndpoint);
+          state.agentNote = 'АДРЕС AI WORKER СОХРАНЁН';
+          state.lastStatus = '';
+          window.setTimeout(() => {
+            if (state.agentNote === 'АДРЕС AI WORKER СОХРАНЁН') {
+              state.agentNote = '';
+              state.lastStatus = '';
+            }
+          }, 3000);
+        } catch (error) {
+          state.agentNote = error instanceof TypeError ? 'УКАЖИТЕ КОРРЕКТНЫЙ URL WORKER' : error.message;
+          state.lastStatus = '';
+        }
+      });
+
+      function captureCameraFrame() {
+        if (!state.cameraActive || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return '';
+        visionCtx.drawImage(video, 0, 0, visionCanvas.width, visionCanvas.height);
+        return visionCanvas.toDataURL('image/jpeg', 0.55);
+      }
+
+      function showAgentResponse(reply, sources, images) {
+        const content = document.createElement('span');
+        content.textContent = reply;
+        const nodes = [content];
+        for (const source of sources || []) {
+          if (!source.url?.startsWith('https://')) continue;
+          const link = document.createElement('a');
+          link.href = source.url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.textContent = ` ${source.title || 'Источник'}`;
+          nodes.push(link);
+        }
+        agentOutput.replaceChildren(...nodes);
+        for (const dataUrl of images || []) {
+          if (!dataUrl.startsWith('data:image/')) continue;
+          const image = new Image();
+          image.onload = () => { state.artImage = image; };
+          image.src = dataUrl;
+        }
+      }
+
+      async function sendAgentRequest(text, { passive = false, draw = false, imageDataUrl = '' } = {}) {
+        if (!state.agentEndpoint) {
+          state.agentNote = 'ДОБАВЬТЕ АДРЕС WORKER И КОД ДОСТУПА В НАСТРОЙКАХ';
+          state.lastStatus = '';
+          if (!passive) speak('Сначала подключите Cloudflare Worker в настройках агента.');
+          return;
+        }
+        if (state.agentBusy) {
+          if (!passive) speak('Я ещё обрабатываю предыдущий запрос. Попробуйте через секунду.');
+          return;
+        }
+
+        const history = [...state.agentMessages, { role: 'user', content: text }].slice(-10);
+        const password = workerPasswordInput.value.trim();
+        state.agentBusy = true;
+        state.agentNote = passive ? 'ЛЮМ АНАЛИЗИРУЕТ КАДР' : 'ЛЮМ СЛУШАЕТ И ДУМАЕТ';
+        state.lastStatus = '';
+        state.agentController = new AbortController();
+        try {
+          const response = await fetch(`${state.agentEndpoint}/api/chat`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(password ? { Authorization: `Bearer ${password}` } : {})
+            },
+            body: JSON.stringify({ messages: history, imageDataUrl, generateImage: draw, allowWebSearch: !passive }),
+            signal: state.agentController.signal
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error || `AI Worker returned ${response.status}`);
+          const reply = (result.reply || '').trim();
+          if (!reply) throw new Error('AI Agent returned an empty reply');
+          state.agentMessages = [...history, { role: 'assistant', content: reply }].slice(-10);
+          if (!passive || reply !== '[NO_UPDATE]') showAgentResponse(reply, result.sources, result.images);
+          if (passive) {
+            if (reply !== '[NO_UPDATE]') {
+              state.lastVisionSummary = reply;
+              speak(reply);
+            } else state.agentNote = '';
+          } else {
+            state.agentNote = '';
+            speak(reply);
+          }
+        } catch (error) {
+          if (error.name !== 'AbortError') {
+            state.agentNote = error.message || 'ОШИБКА ПОДКЛЮЧЕНИЯ AI WORKER';
+            state.lastStatus = '';
+            if (!passive) speak('Не удалось связаться с AI-агентом. Проверьте адрес Worker и код доступа.');
+          }
+        } finally {
+          state.agentBusy = false;
+          state.agentController = null;
+          state.lastStatus = '';
+        }
+      }
+
       searchForm.addEventListener('submit', (event) => {
         event.preventDefault();
         const query = searchInput.value.trim();
         if (!query) return;
-        showWebSearch(query);
-        speak(`Нашёл запрос. Нажмите на ссылку, чтобы открыть результаты поиска: ${query}`);
+        if (state.agentEndpoint) {
+          const draw = /(нарисуй|создай изображение|сгенерируй изображение|изобрази)/i.test(query);
+          void sendAgentRequest(query, { draw, imageDataUrl: captureCameraFrame() });
+        } else {
+          showWebSearch(query);
+        }
       });
 
       function handleVoiceCommand(transcript) {
@@ -665,10 +870,19 @@
         } else {
           const search = text.match(/(?:найди|поищи|загугли|поискать) ?\s*(.*)/);
           if (search?.[1]) {
-            showWebSearch(search[1]);
-            speak(`Подготовила поиск: ${search[1]}. Нажмите ссылку, чтобы открыть результаты.`);
+            if (state.agentEndpoint) {
+              void sendAgentRequest(`Найди в интернете и кратко ответь: ${search[1]}`, { imageDataUrl: captureCameraFrame() });
+            } else {
+              showWebSearch(search[1]);
+              speak(`Подготовила поиск: ${search[1]}. Нажмите ссылку, чтобы открыть результаты.`);
+            }
           } else {
-            speak('Я слышу вас, но пока умею управлять камерой и темой, а также искать в интернете по команде «найди». Скажите «помощь», чтобы услышать команды.');
+            if (state.agentEndpoint) {
+              const draw = /(нарисуй|создай изображение|сгенерируй изображение|изобрази)/.test(text);
+              void sendAgentRequest(transcript, { draw, imageDataUrl: captureCameraFrame() });
+            } else {
+              speak('Подключите Cloudflare Worker в настройках, чтобы я могла отвечать как AI-агент и пользоваться веб-поиском.');
+            }
           }
         }
       }
@@ -681,7 +895,8 @@
       function setupVoice() {
         const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!Recognition) {
-          setStatus('ГОЛОСОВОЕ РАСПОЗНАВАНИЕ НЕ ПОДДЕРЖИВАЕТСЯ ЭТИМ БРАУЗЕРОМ');
+          state.agentNote = 'ГОЛОСОВОЕ РАСПОЗНАВАНИЕ НЕ ПОДДЕРЖИВАЕТСЯ ЭТИМ БРАУЗЕРОМ';
+          state.lastStatus = '';
           return false;
         }
         const recognition = new Recognition();
@@ -696,8 +911,9 @@
         recognition.onerror = (event) => {
           if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
             state.listening = false;
-            voiceButton.textContent = 'ВКЛЮЧИТЬ ГОЛОС';
-            setStatus('НЕТ ДОСТУПА К МИКРОФОНУ ДЛЯ ГОЛОСОВОГО УПРАВЛЕНИЯ');
+            voiceButton.textContent = 'ЗАПУСТИТЬ AI-АГЕНТА';
+            state.agentNote = 'НЕТ ДОСТУПА К МИКРОФОНУ ДЛЯ ГОЛОСОВОГО УПРАВЛЕНИЯ';
+            state.lastStatus = '';
           }
         };
         recognition.onend = () => {
@@ -712,21 +928,36 @@
           state.listening = false;
           state.recognition?.stop();
           window.speechSynthesis?.cancel();
+          state.agentController?.abort();
           state.speaking = false;
-          voiceButton.textContent = 'ВКЛЮЧИТЬ ГОЛОС';
+          voiceButton.textContent = 'ЗАПУСТИТЬ AI-АГЕНТА';
           return;
         }
         if (!state.recognition && !setupVoice()) return;
         state.listening = true;
-        voiceButton.textContent = 'ВЫКЛЮЧИТЬ ГОЛОС';
+        state.agentNote = '';
+        state.lastVisionRequest = Date.now() - 25_000;
+        voiceButton.textContent = 'ОСТАНОВИТЬ AI-АГЕНТА';
         startRecognition();
-        speak('Голосовой помощник включён. Скажите «помощь», чтобы услышать команды.');
+        if (!state.cameraActive && !state.cameraPending) void enableCamera();
+        speak(state.agentEndpoint
+          ? 'AI-агент включён. Я слушаю вас, наблюдаю через камеру и могу искать в интернете.'
+          : 'Голосовой помощник включён. Подключите Worker в настройках для AI-ответов и анализа камеры.');
       });
 
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') startRecognition();
         else if (state.listening) state.recognition?.stop();
       });
+
+      window.setInterval(() => {
+        if (!state.listening || !state.agentEndpoint || !state.cameraActive || state.agentBusy || document.visibilityState !== 'visible') return;
+        if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || Date.now() - state.lastVisionRequest < 30_000) return;
+        state.lastVisionRequest = Date.now();
+        const previous = state.lastVisionSummary ? `Предыдущее наблюдение: ${state.lastVisionSummary}.` : '';
+        const prompt = `Пассивный обзор кадра. ${previous} Если сцена существенно не изменилась, ответь ровно [NO_UPDATE]. Если произошло важное изменение, опиши его одним спокойным предложением.`;
+        void sendAgentRequest(prompt, { passive: true, imageDataUrl: captureCameraFrame() });
+      }, 5_000);
 
       function animate(now) {
         trackHandMotion(now);
