@@ -16,23 +16,24 @@
     #art-layer { z-index: 1; pointer-events: none; }
     .controls { position: fixed; z-index: 2; inset: auto 0 max(12px, env(safe-area-inset-bottom)) 0; display: grid; justify-items: center; gap: 9px; padding: 12px; pointer-events: none; }
     .button-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: 100%; }
-    .controls button, .search-form button { pointer-events: auto; min-height: 42px; padding: 0 15px; border: 1px solid #494949; border-radius: 999px; background: #090909; color: #fff; font: inherit; font-size: 12px; letter-spacing: .04em; cursor: pointer; touch-action: manipulation; }
-    .controls button:hover, .search-form button:hover { border-color: #aaa; }
-    .controls button:focus-visible, .search-form :focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+    .controls button { pointer-events: auto; min-height: 42px; padding: 0 15px; border: 1px solid #494949; border-radius: 999px; background: #090909; color: #fff; font: inherit; font-size: 12px; letter-spacing: .04em; cursor: pointer; touch-action: manipulation; }
+    .controls button:hover { border-color: #aaa; }
+    .controls button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
     .controls button:disabled { opacity: .65; }
     #status { max-width: 95vw; min-height: 1.4em; color: #aaa; font-size: 11px; letter-spacing: .08em; text-align: center; text-shadow: 0 1px 5px #000; }
+    #voice-caption { position: fixed; z-index: 2; left: 50%; bottom: max(115px, calc(env(safe-area-inset-bottom) + 108px)); width: min(460px, 90vw); transform: translateX(-50%); color: #ddd; font-size: 13px; line-height: 1.45; text-align: center; text-shadow: 0 1px 8px #000; pointer-events: none; }
     #cam { display: none; }
-    .search-form { display: flex; justify-content: center; gap: 7px; width: min(440px, 95vw); pointer-events: auto; }
-    .search-form input { min-width: 0; flex: 1; height: 40px; padding: 0 14px; border: 1px solid #343434; border-radius: 20px; background: #080808; color: #fff; font: inherit; font-size: 14px; user-select: text; -webkit-user-select: text; touch-action: auto; }
-    .search-form button { min-height: 40px; }
-    #search-result { min-height: 1.2em; color: #c9c9c9; font-size: 12px; pointer-events: auto; }
-    #search-result a { color: inherit; }
     #agent-settings { width: min(440px, 95vw); color: #aaa; font-size: 11px; text-align: center; pointer-events: auto; }
     #agent-settings summary { padding: 5px; cursor: pointer; }
     #agent-config { display: grid; gap: 7px; padding: 8px; border: 1px solid #444; border-radius: 12px; background: #080808ed; }
     #agent-config input { min-width: 0; height: 38px; padding: 0 12px; border: 1px solid #343434; border-radius: 18px; background: #080808; color: #fff; font: inherit; font-size: 13px; user-select: text; -webkit-user-select: text; touch-action: auto; }
-    #agent-output { max-width: min(440px, 95vw); max-height: 18vh; overflow: auto; color: #ddd; font-size: 12px; line-height: 1.4; text-align: center; pointer-events: auto; text-shadow: 0 1px 5px #000; }
-    #agent-output a { color: inherit; }
+    #agent-output { position: fixed; z-index: 2; top: max(16px, env(safe-area-inset-top)); left: 50%; width: min(460px, 92vw); max-height: min(32vh, 280px); overflow: auto; transform: translate(-50%, -10px) scale(.98); opacity: 0; visibility: hidden; border: 1px solid #aebfe055; border-radius: 16px; background: #090c16d9; color: #f2f4ff; box-shadow: 0 12px 48px #0009, inset 0 1px #ffffff18; backdrop-filter: blur(18px); font-size: 13px; line-height: 1.5; pointer-events: auto; transition: opacity .25s ease, transform .25s ease, visibility .25s; }
+    #agent-output.visible { transform: translate(-50%, 0) scale(1); opacity: 1; visibility: visible; }
+    .agent-window-bar { position: sticky; top: 0; display: flex; align-items: center; gap: 9px; padding: 9px 12px; border-bottom: 1px solid #ffffff20; background: #101522eF; color: #dce5ff; font-size: 10px; letter-spacing: .11em; }
+    .agent-window-light { width: 7px; height: 7px; border-radius: 50%; background: #a9c8ff; box-shadow: 0 0 10px #a9c8ff; }
+    .agent-window-close { margin-left: auto; padding: 0 6px; border: 0; background: none; color: inherit; font: inherit; font-size: 17px; cursor: pointer; }
+    .agent-window-body { padding: 12px 15px 14px; }
+    .agent-window-body a { display: inline-block; margin: 8px 8px 0 0; color: #c7d7ff; text-decoration: underline; text-underline-offset: 2px; }
     #calibration { position: fixed; z-index: 3; inset: 0; display: none; touch-action: manipulation; }
     #calibration.active { display: block; }
     #calibration-message { position: absolute; top: max(20px, env(safe-area-inset-top)); left: 50%; width: min(90vw, 460px); transform: translateX(-50%); padding: 12px 16px; border: 1px solid #444; border-radius: 14px; background: #080808eF; color: #fff; font-size: 14px; line-height: 1.5; text-align: center; }
@@ -40,15 +41,17 @@
     #calibration-cancel { position: absolute; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); transform: translateX(-50%); }
     body.light { background: #f2f0eb; color: #111; }
     body.light #liquid { background: #f2f0eb; filter: contrast(16) brightness(.95); }
-    body.light .controls button, body.light .search-form button, body.light .search-form input { background: #f7f5f0; border-color: #999; color: #111; }
-    body.light #status, body.light #search-result { color: #333; text-shadow: none; }
+    body.light .controls button { background: #f7f5f0; border-color: #999; color: #111; }
+    body.light #status, body.light #voice-caption { color: #333; text-shadow: none; }
     body.light #agent-settings { color: #333; }
     body.light #agent-config { background: #f8f6f0ed; border-color: #aaa; }
     body.light #agent-config input { background: #f7f5f0; border-color: #999; color: #111; }
-    body.light #agent-output { color: #111; text-shadow: none; }
+    body.light #agent-output { background: #f8f6f0ed; color: #17151a; border-color: #5b536844; box-shadow: 0 12px 48px #332b2533; }
+    body.light .agent-window-bar { background: #ebe8e2; color: #292633; border-color: #332b2522; }
+    body.light .agent-window-body a { color: #344b88; }
     body.light #calibration-message { background: #f8f6f0ed; color: #111; border-color: #aaa; }
     body.light #calibration-dot { border-color: #111; background: #1113; box-shadow: 0 0 24px #111; }
-    @media (max-height: 600px) { .controls { gap: 5px; padding: 6px; } .controls button { min-height: 36px; } .search-form input { height: 34px; } .search-form button { min-height: 34px; } }
+    @media (max-height: 600px) { .controls { gap: 5px; padding: 6px; } .controls button { min-height: 36px; } #voice-caption { bottom: max(94px, calc(env(safe-area-inset-bottom) + 88px)); } }
   </style>
 </head>
 <body>
@@ -70,13 +73,9 @@
         <button type="submit">СОХРАНИТЬ ПОДКЛЮЧЕНИЕ</button>
       </form>
     </details>
-    <div id="agent-output" aria-live="polite"></div>
-    <form id="search-form" class="search-form">
-      <input id="search-input" type="search" placeholder="Спросите агента или: нарисуй …" aria-label="Сообщение AI-агенту">
-      <button type="submit">ОТПРАВИТЬ</button>
-    </form>
-    <div id="search-result" aria-live="polite"></div>
+    <div id="voice-caption" aria-live="polite">Нажмите «ЗАПУСТИТЬ AI-АГЕНТА» и говорите вслух</div>
   </main>
+  <section id="agent-output" aria-live="polite" aria-label="Окно ответа AI-агента"></section>
   <section id="calibration" aria-label="Калибровка взгляда">
     <div id="calibration-message" role="status" aria-live="polite"></div>
     <button id="calibration-dot" type="button" aria-label="Подтвердить точку калибровки"></button>
@@ -95,9 +94,7 @@
       const calibrateButton = document.querySelector('#calibrate-button');
       const voiceButton = document.querySelector('#voice-button');
       const status = document.querySelector('#status');
-      const searchForm = document.querySelector('#search-form');
-      const searchInput = document.querySelector('#search-input');
-      const searchResult = document.querySelector('#search-result');
+      const voiceCaption = document.querySelector('#voice-caption');
       const agentConfig = document.querySelector('#agent-config');
       const workerUrlInput = document.querySelector('#worker-url');
       const workerPasswordInput = document.querySelector('#worker-password');
@@ -115,8 +112,9 @@
       visionCanvas.width = 256;
       visionCanvas.height = 192;
       const calibrationTargets = [
-        { x: 0.12, y: 0.16 }, { x: 0.88, y: 0.16 }, { x: 0.5, y: 0.5 },
-        { x: 0.12, y: 0.84 }, { x: 0.88, y: 0.84 }
+        { x: 0.16, y: 0.16 }, { x: 0.5, y: 0.16 }, { x: 0.84, y: 0.16 },
+        { x: 0.16, y: 0.5 }, { x: 0.5, y: 0.5 }, { x: 0.84, y: 0.5 },
+        { x: 0.16, y: 0.84 }, { x: 0.5, y: 0.84 }, { x: 0.84, y: 0.84 }
       ];
       const state = {
         width: 0, height: 0, targetX: 0, targetY: 0, smoothX: 0, smoothY: 0,
@@ -125,9 +123,13 @@
         pointerOverrideUntil: 0, faceLandmarker: null, faceLoading: false,
         cameraRequestId: 0, cameraStream: null, cameraPending: false,
         gazeAvailable: false, gazeRaw: null, gazeBaseline: null, gazeSamples: [],
+        gazeVector: { x: 0, y: 0 }, gazeIntensity: 0, previousGazeRaw: null,
+        calibrationStartedAt: 0,
         lastFaceDetection: 0, lastGazeDetection: 0, calibrating: false,
         calibrationIndex: 0, calibrationSamples: [], calibrationPairs: [],
         gazeTransform: null, recognition: null, listening: false, speaking: false,
+        recognitionActive: false, recognitionStarting: false, recognitionRetry: null,
+        recognitionRetryDelay: 500, speechId: 0,
         lastStatus: '', theme: 'dark', lastHandAnalysis: 0,
         agentEndpoint: '',
         agentMessages: [], agentBusy: false, agentController: null,
@@ -254,30 +256,32 @@
 
       function solveLinear(matrix, values) {
         const a = matrix.map((row, i) => [...row, values[i]]);
-        for (let col = 0; col < 3; col++) {
+        const size = values.length;
+        for (let col = 0; col < size; col++) {
           let pivot = col;
-          for (let row = col + 1; row < 3; row++) if (Math.abs(a[row][col]) > Math.abs(a[pivot][col])) pivot = row;
+          for (let row = col + 1; row < size; row++) if (Math.abs(a[row][col]) > Math.abs(a[pivot][col])) pivot = row;
           if (Math.abs(a[pivot][col]) < 1e-8) return null;
           [a[col], a[pivot]] = [a[pivot], a[col]];
           const divisor = a[col][col];
-          for (let k = col; k < 4; k++) a[col][k] /= divisor;
-          for (let row = 0; row < 3; row++) {
+          for (let k = col; k <= size; k++) a[col][k] /= divisor;
+          for (let row = 0; row < size; row++) {
             if (row === col) continue;
             const factor = a[row][col];
-            for (let k = col; k < 4; k++) a[row][k] -= factor * a[col][k];
+            for (let k = col; k <= size; k++) a[row][k] -= factor * a[col][k];
           }
         }
-        return a.map((row) => row[3]);
+        return a.map((row) => row[size]);
       }
 
       function fitGazeTransform(pairs) {
-        const features = pairs.map(({ gaze }) => [1, gaze.x, gaze.y]);
-        const matrix = Array.from({ length: 3 }, (_, r) => Array.from({ length: 3 }, (_, c) =>
+        const features = pairs.map(({ gaze }) => [1, gaze.x, gaze.y, gaze.x * gaze.y, gaze.x * gaze.x, gaze.y * gaze.y]);
+        const size = features[0].length;
+        const matrix = Array.from({ length: size }, (_, r) => Array.from({ length: size }, (_, c) =>
           features.reduce((sum, f) => sum + f[r] * f[c], 0)));
         const xValues = pairs.map(({ target }) => target.x);
         const yValues = pairs.map(({ target }) => target.y);
-        const xVector = Array.from({ length: 3 }, (_, i) => features.reduce((sum, f, j) => sum + f[i] * xValues[j], 0));
-        const yVector = Array.from({ length: 3 }, (_, i) => features.reduce((sum, f, j) => sum + f[i] * yValues[j], 0));
+        const xVector = Array.from({ length: size }, (_, i) => features.reduce((sum, f, j) => sum + f[i] * xValues[j], 0));
+        const yVector = Array.from({ length: size }, (_, i) => features.reduce((sum, f, j) => sum + f[i] * yValues[j], 0));
         const x = solveLinear(matrix, xVector);
         const y = solveLinear(matrix, yVector);
         return x && y ? { x, y } : null;
@@ -288,7 +292,9 @@
         if (!target) return;
         calibrationDot.style.left = `${target.x * 100}%`;
         calibrationDot.style.top = `${target.y * 100}%`;
-        calibrationMessage.textContent = `Калибровка ${state.calibrationIndex + 1} из ${calibrationTargets.length}: смотрите на точку, не двигая головой, затем нажмите её.`;
+        state.calibrationSamples = [];
+        state.calibrationStartedAt = performance.now();
+        calibrationMessage.textContent = `Точка ${state.calibrationIndex + 1} из ${calibrationTargets.length}: смотрите на неё примерно секунду, затем нажмите. Держите голову неподвижно.`;
       }
 
       function startCalibration() {
@@ -305,11 +311,25 @@
       }
 
       calibrationDot.addEventListener('click', () => {
-        if (state.calibrationSamples.length < 6) {
-          calibrationMessage.textContent = 'ЗАДЕРЖИТЕ ВЗГЛЯД НА ТОЧКЕ ЕЩЁ МГНОВЕНИЕ';
+        if (state.calibrationSamples.length < 14) {
+          calibrationMessage.textContent = 'СМОТРИТЕ НА ТОЧКУ НЕПОДВИЖНО ЕЩЁ МГНОВЕНИЕ';
           return;
         }
-        const gaze = state.calibrationSamples.reduce((sum, sample) => ({ x: sum.x + sample.x / state.calibrationSamples.length, y: sum.y + sample.y / state.calibrationSamples.length }), { x: 0, y: 0 });
+        const mean = state.calibrationSamples.reduce((sum, sample) => ({
+          x: sum.x + sample.x / state.calibrationSamples.length,
+          y: sum.y + sample.y / state.calibrationSamples.length
+        }), { x: 0, y: 0 });
+        const stable = state.calibrationSamples.filter((sample) => Math.abs(sample.x - mean.x) < 0.075 && Math.abs(sample.y - mean.y) < 0.075);
+        if (stable.length < 12) {
+          state.calibrationSamples = [];
+          state.calibrationStartedAt = performance.now();
+          calibrationMessage.textContent = 'ВЗГЛЯД СИЛЬНО ДВИГАЛСЯ. ЗАФИКСИРУЙТЕ ЕГО НА ТОЧКЕ ЕЩЁ РАЗ.';
+          return;
+        }
+        const gaze = stable.reduce((sum, sample) => ({
+          x: sum.x + sample.x / stable.length,
+          y: sum.y + sample.y / stable.length
+        }), { x: 0, y: 0 });
         const target = calibrationTargets[state.calibrationIndex];
         state.calibrationPairs.push({ gaze, target: { x: target.x * state.width, y: target.y * state.height } });
         state.calibrationSamples = [];
@@ -323,7 +343,7 @@
         calibration.classList.remove('active');
         state.gazeBaseline = null;
         state.gazeSamples = [];
-        status.textContent = state.gazeTransform ? 'ВЗГЛЯД ОТКАЛИБРОВАН · КАСАНИЕ ПЕРЕХВАТЫВАЕТ УПРАВЛЕНИЕ' : 'НЕ УДАЛОСЬ ОТКАЛИБРОВАТЬ ВЗГЛЯД';
+        status.textContent = state.gazeTransform ? 'ВЗГЛЯД ОТКАЛИБРОВАН · НАПРАВЛЕНИЕ И ДВИЖЕНИЕ УПРАВЛЯЮТ ЖИДКОСТЬЮ' : 'НЕ УДАЛОСЬ ОТКАЛИБРОВАТЬ ВЗГЛЯД';
       });
       calibrationCancel.addEventListener('click', () => {
         state.calibrating = false;
@@ -337,15 +357,22 @@
         const result = state.faceLandmarker.detectForVideo(video, now);
         const landmarks = result.faceLandmarks?.[0];
         if (!landmarks || landmarks.length < 478) {
-          if (now - state.lastFaceDetection > 650) state.gazeAvailable = false;
+          if (now - state.lastFaceDetection > 650) {
+            state.gazeAvailable = false;
+            state.gazeIntensity *= 0.8;
+            state.gazeVector.x *= 0.8;
+            state.gazeVector.y *= 0.8;
+            state.previousGazeRaw = null;
+          }
           return;
         }
         state.gazeAvailable = true;
         state.lastFaceDetection = now;
+        const previousRaw = state.previousGazeRaw;
         state.gazeRaw = readGaze(landmarks);
 
         if (state.calibrating) {
-          state.calibrationSamples.push(state.gazeRaw);
+          if (now - state.calibrationStartedAt > 400) state.calibrationSamples.push(state.gazeRaw);
           if (state.calibrationSamples.length > 32) state.calibrationSamples.shift();
           return;
         }
@@ -360,17 +387,31 @@
         if (state.holding || now < state.pointerOverrideUntil) return;
 
         let gazeX, gazeY;
+        let gazeStrength = 0;
         if (state.gazeTransform) {
-          gazeX = state.gazeTransform.x[0] + state.gazeTransform.x[1] * state.gazeRaw.x + state.gazeTransform.x[2] * state.gazeRaw.y;
-          gazeY = state.gazeTransform.y[0] + state.gazeTransform.y[1] * state.gazeRaw.x + state.gazeTransform.y[2] * state.gazeRaw.y;
+          const features = [1, state.gazeRaw.x, state.gazeRaw.y, state.gazeRaw.x * state.gazeRaw.y, state.gazeRaw.x ** 2, state.gazeRaw.y ** 2];
+          gazeX = state.gazeTransform.x.reduce((sum, coefficient, index) => sum + coefficient * features[index], 0);
+          gazeY = state.gazeTransform.y.reduce((sum, coefficient, index) => sum + coefficient * features[index], 0);
+          const dx = (gazeX - state.width / 2) / Math.max(1, state.width / 2);
+          const dy = (gazeY - state.height / 2) / Math.max(1, state.height / 2);
+          gazeStrength = Math.min(1, Math.hypot(dx, dy) / Math.SQRT2);
         } else {
           gazeX = state.width / 2 + (state.gazeBaseline.x - state.gazeRaw.x) * state.width * 1.8;
           gazeY = state.height / 2 + (state.gazeRaw.y - state.gazeBaseline.y) * state.height * 1.5;
+          gazeStrength = Math.min(1, Math.hypot(state.gazeBaseline.x - state.gazeRaw.x, state.gazeBaseline.y - state.gazeRaw.y) * 4);
         }
         const marginX = state.width * 0.04;
         const marginY = state.height * 0.06;
         state.smoothX += (Math.max(marginX, Math.min(state.width - marginX, gazeX)) - state.smoothX) * 0.22;
         state.smoothY += (Math.max(marginY, Math.min(state.height - marginY, gazeY)) - state.smoothY) * 0.22;
+        const delta = previousRaw ? Math.hypot(state.gazeRaw.x - previousRaw.x, state.gazeRaw.y - previousRaw.y) : 0;
+        const motionStrength = Math.min(1, delta * 16);
+        state.gazeIntensity += (Math.min(1, gazeStrength * 0.72 + motionStrength * 0.28) - state.gazeIntensity) * 0.22;
+        state.gazeVector = {
+          x: Math.max(-1, Math.min(1, (state.smoothX - state.width / 2) / Math.max(1, state.width / 2))),
+          y: Math.max(-1, Math.min(1, (state.smoothY - state.height / 2) / Math.max(1, state.height / 2)))
+        };
+        state.previousGazeRaw = state.gazeRaw;
         setTarget(state.smoothX, state.smoothY, 0.0007);
       }
 
@@ -442,6 +483,9 @@
           state.gazeSamples = [];
           state.gazeTransform = null;
           state.gazeAvailable = false;
+          state.gazeIntensity = 0;
+          state.gazeVector = { x: 0, y: 0 };
+          state.previousGazeRaw = null;
           for (const track of stream.getTracks()) {
             track.addEventListener('ended', () => {
               if (state.cameraStream === stream) stopCamera('КАМЕРА ОСТАНОВЛЕНА');
@@ -473,6 +517,9 @@
         state.previousFrame = null;
         state.gazeBaseline = null;
         state.gazeTransform = null;
+        state.gazeIntensity = 0;
+        state.gazeVector = { x: 0, y: 0 };
+        state.previousGazeRaw = null;
         try {
           state.faceLandmarker?.close();
         } catch (error) {
@@ -644,6 +691,59 @@
         artCtx.restore();
       }
 
+      function drawAgentFace(now) {
+        const x = state.targetX;
+        const y = state.targetY;
+        const size = Math.max(13, Math.min(43, Math.min(state.width, state.height) * 0.09));
+        const lookX = state.gazeVector.x * size * 0.12;
+        const lookY = state.gazeVector.y * size * 0.12;
+        const pulse = 0.5 + Math.sin(now * 0.004) * 0.5;
+        const eyeY = y - size * 0.08;
+        const eyeGap = size * 0.48;
+        const eyeWidth = size * 0.34;
+        const eyeHeight = size * (state.speaking ? 0.24 : 0.29);
+        const ink = state.theme === 'dark' ? '#080b12' : '#17151a';
+
+        artCtx.save();
+        artCtx.globalAlpha = 0.8 + state.gazeIntensity * 0.2;
+        artCtx.shadowColor = state.listening ? '#b7d2ff' : '#ffffff';
+        artCtx.shadowBlur = state.listening ? 12 + pulse * 10 : 5;
+        for (const direction of [-1, 1]) {
+          const eyeX = x + direction * eyeGap;
+          artCtx.fillStyle = '#f8faff';
+          artCtx.beginPath();
+          artCtx.ellipse(eyeX, eyeY, eyeWidth, eyeHeight, 0, 0, Math.PI * 2);
+          artCtx.fill();
+          artCtx.shadowBlur = 0;
+          artCtx.fillStyle = ink;
+          artCtx.beginPath();
+          artCtx.arc(eyeX + lookX, eyeY + lookY, size * 0.105, 0, Math.PI * 2);
+          artCtx.fill();
+          artCtx.fillStyle = '#ffffff';
+          artCtx.beginPath();
+          artCtx.arc(eyeX + lookX - size * 0.025, eyeY + lookY - size * 0.035, size * 0.027, 0, Math.PI * 2);
+          artCtx.fill();
+        }
+
+        const mouthX = x;
+        const mouthY = y + size * 0.3;
+        artCtx.strokeStyle = ink;
+        artCtx.fillStyle = ink;
+        artCtx.lineWidth = Math.max(1.4, size * 0.055);
+        if (state.speaking) {
+          const opening = size * (0.055 + pulse * 0.09);
+          artCtx.beginPath();
+          artCtx.ellipse(mouthX, mouthY, size * 0.2, opening, 0, 0, Math.PI * 2);
+          artCtx.fill();
+        } else {
+          artCtx.beginPath();
+          artCtx.moveTo(mouthX - size * 0.2, mouthY);
+          artCtx.quadraticCurveTo(mouthX, mouthY + (state.listening ? size * 0.08 : size * 0.12), mouthX + size * 0.2, mouthY);
+          artCtx.stroke();
+        }
+        artCtx.restore();
+      }
+
       function drawLiquid(now) {
         if (state.holding && !state.holdThemeSwitched && now - state.pressStart >= 330) {
           state.theme = state.theme === 'dark' ? 'light' : 'dark';
@@ -660,7 +760,8 @@
 
         const pulse = 0.5 + Math.sin(now * 0.004) * 0.5;
         const singularity = state.holdAmount;
-        const spread = 14 + state.agitation * 100;
+        state.agitation = Math.max(state.agitation, state.gazeIntensity * 0.18);
+        const spread = 14 + state.agitation * 100 + state.gazeIntensity * 20;
         ctx.filter = 'blur(10px)';
         ctx.fillStyle = foreground;
         for (let i = 0; i < particles.length; i++) {
@@ -684,6 +785,7 @@
         ctx.filter = 'none';
         drawSingularity(now);
         drawGeneratedArt(now);
+        drawAgentFace(now);
       }
 
       function setStatus(message) {
@@ -703,29 +805,56 @@
       }
 
       function speak(message) {
-        if (!('speechSynthesis' in window)) return;
+        if (!('speechSynthesis' in window)) {
+          voiceCaption.textContent = message;
+          return;
+        }
+        const speechId = ++state.speechId;
         window.speechSynthesis.cancel();
         state.speaking = true;
-        if (state.recognition && state.listening) state.recognition.stop();
+        if (state.recognition && state.listening && state.recognitionActive) state.recognition.stop();
         const utterance = new SpeechSynthesisUtterance(message);
         utterance.lang = 'ru-RU';
         utterance.rate = 1;
         utterance.onend = utterance.onerror = () => {
+          if (speechId !== state.speechId) return;
           state.speaking = false;
           if (state.listening && document.visibilityState === 'visible') startRecognition();
         };
         window.speechSynthesis.speak(utterance);
       }
 
-      function showWebSearch(query) {
-        const cleanQuery = query.trim();
-        if (!cleanQuery) return;
-        const link = document.createElement('a');
-        link.href = `https://www.google.com/search?q=${encodeURIComponent(cleanQuery)}`;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        link.textContent = `Открыть результаты поиска: ${cleanQuery}`;
-        searchResult.replaceChildren(link);
+      function showBrowserWindow(title, text, sources = []) {
+        const bar = document.createElement('div');
+        bar.className = 'agent-window-bar';
+        const light = document.createElement('span');
+        light.className = 'agent-window-light';
+        const heading = document.createElement('span');
+        heading.textContent = title;
+        const close = document.createElement('button');
+        close.className = 'agent-window-close';
+        close.type = 'button';
+        close.setAttribute('aria-label', 'Закрыть окно агента');
+        close.textContent = '×';
+        close.addEventListener('click', () => agentOutput.classList.remove('visible'));
+        bar.append(light, heading, close);
+
+        const body = document.createElement('div');
+        body.className = 'agent-window-body';
+        const summary = document.createElement('div');
+        summary.textContent = text;
+        body.append(summary);
+        for (const source of sources) {
+          if (!source.url?.startsWith('https://')) continue;
+          const link = document.createElement('a');
+          link.href = source.url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.textContent = source.title || 'Открыть источник';
+          body.append(link);
+        }
+        agentOutput.replaceChildren(bar, body);
+        agentOutput.classList.add('visible');
       }
       agentConfig.addEventListener('submit', (event) => {
         event.preventDefault();
@@ -757,19 +886,7 @@
       }
 
       function showAgentResponse(reply, sources, images) {
-        const content = document.createElement('span');
-        content.textContent = reply;
-        const nodes = [content];
-        for (const source of sources || []) {
-          if (!source.url?.startsWith('https://')) continue;
-          const link = document.createElement('a');
-          link.href = source.url;
-          link.target = '_blank';
-          link.rel = 'noopener noreferrer';
-          link.textContent = ` ${source.title || 'Источник'}`;
-          nodes.push(link);
-        }
-        agentOutput.replaceChildren(...nodes);
+        showBrowserWindow(sources?.length ? 'ОКНО АГЕНТА · ИНТЕРНЕТ' : 'ОКНО АГЕНТА · ЛЮМ', reply, sources || []);
         for (const dataUrl of images || []) {
           if (!dataUrl.startsWith('data:image/')) continue;
           const image = new Image();
@@ -834,25 +951,14 @@
         }
       }
 
-      searchForm.addEventListener('submit', (event) => {
-        event.preventDefault();
-        const query = searchInput.value.trim();
-        if (!query) return;
-        if (state.agentEndpoint) {
-          const draw = /(нарисуй|создай изображение|сгенерируй изображение|изобрази)/i.test(query);
-          void sendAgentRequest(query, { draw, imageDataUrl: captureCameraFrame() });
-        } else {
-          showWebSearch(query);
-        }
-      });
-
       function handleVoiceCommand(transcript) {
         const text = transcript.toLowerCase().trim();
         if (!text) return;
+        voiceCaption.textContent = `ВЫ СКАЗАЛИ: «${transcript.trim()}»`;
         if (/(привет|здравствуй|добрый день)/.test(text)) {
-          speak('Привет. Я Люм, голосовой помощник симуляции. Могу переключить тему, управлять камерой или подготовить поиск в интернете.');
+          speak('Привет. Я Люм. Скажите, что найти или нарисовать, либо просто задайте вопрос.');
         } else if (/(помощь|что ты умеешь)/.test(text)) {
-          speak('Скажите: включи или выключи камеру, светлая или тёмная тема, либо найди и ваш запрос. Короткое касание меняет тему, удержание создаёт сингулярность.');
+          speak('Я отвечаю на вопросы, ищу в интернете, рисую и могу описать то, что вижу через камеру. Просто говорите со мной.');
         } else if (/(выключи|останови).*(камер|взгляд)/.test(text)) {
           if (state.cameraActive || state.cameraPending) disableCamera();
           speak('Камера выключена.');
@@ -868,56 +974,97 @@
           document.body.classList.remove('light');
           speak('Включила тёмную тему.');
         } else {
-          const search = text.match(/(?:найди|поищи|загугли|поискать) ?\s*(.*)/);
+          const search = text.match(/(?:найди|поищи|загугли|поискать)?\s*(.*)/);
           if (search?.[1]) {
             if (state.agentEndpoint) {
               void sendAgentRequest(`Найди в интернете и кратко ответь: ${search[1]}`, { imageDataUrl: captureCameraFrame() });
             } else {
-              showWebSearch(search[1]);
-              speak(`Подготовила поиск: ${search[1]}. Нажмите ссылку, чтобы открыть результаты.`);
+              const query = search[1].trim();
+              const link = {
+                title: `Искать: ${query}`,
+                url: `https://www.google.com/search?q=${encodeURIComponent(query)}`
+              };
+              showBrowserWindow('ОКНО АГЕНТА · ПОИСК', 'Подключите AI Worker для ответов и поиска прямо здесь. Пока можно открыть результаты поиска по ссылке.', [link]);
+              speak('Показываю окно поиска внутри сцены. Подключите AI Worker, чтобы я могла сама прочитать и пересказать результаты.');
             }
           } else {
             if (state.agentEndpoint) {
               const draw = /(нарисуй|создай изображение|сгенерируй изображение|изобрази)/.test(text);
               void sendAgentRequest(transcript, { draw, imageDataUrl: captureCameraFrame() });
             } else {
-              speak('Подключите Cloudflare Worker в настройках, чтобы я могла отвечать как AI-агент и пользоваться веб-поиском.');
+              speak('Чтобы отвечать на вопросы и говорить о том, что вижу, сначала подключите Cloudflare Worker в настройках.');
             }
           }
         }
       }
 
       function startRecognition() {
-        if (!state.recognition || !state.listening || state.speaking || document.visibilityState !== 'visible') return;
-        try { state.recognition.start(); } catch (error) { /* Already active; onend will restart it. */ }
+        if (!state.recognition || !state.listening || state.speaking || state.recognitionActive || state.recognitionStarting || document.visibilityState !== 'visible') return;
+        try {
+          state.recognitionStarting = true;
+          state.recognition.start();
+        } catch (error) {
+          state.recognitionStarting = false;
+          if (error.name !== 'InvalidStateError') {
+            voiceCaption.textContent = 'НЕ УДАЛОСЬ ВКЛЮЧИТЬ МИКРОФОН. ПРОВЕРЬТЕ РАЗРЕШЕНИЕ БРАУЗЕРА.';
+            console.error('Speech recognition could not start:', error);
+          }
+        }
       }
 
       function setupVoice() {
         const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!Recognition) {
-          state.agentNote = 'ГОЛОСОВОЕ РАСПОЗНАВАНИЕ НЕ ПОДДЕРЖИВАЕТСЯ ЭТИМ БРАУЗЕРОМ';
+          voiceCaption.textContent = 'РАСПОЗНАВАНИЕ РЕЧИ НЕДОСТУПНО В ЭТОМ БРАУЗЕРЕ. ОТКРОЙТЕ СТРАНИЦУ В CHROME И РАЗРЕШИТЕ МИКРОФОН.';
+          state.agentNote = 'ГОЛОС НЕ ПОДДЕРЖИВАЕТСЯ БРАУЗЕРОМ';
           state.lastStatus = '';
           return false;
         }
         const recognition = new Recognition();
         recognition.lang = 'ru-RU';
         recognition.continuous = true;
-        recognition.interimResults = false;
+        recognition.interimResults = true;
+        recognition.maxAlternatives = 1;
+        recognition.onstart = () => {
+          state.recognitionStarting = false;
+          state.recognitionActive = true;
+          state.recognitionRetryDelay = 500;
+          voiceCaption.textContent = 'СЛУШАЮ ВАС · МОЖНО ГОВОРИТЬ';
+        };
         recognition.onresult = (event) => {
           for (let i = event.resultIndex; i < event.results.length; i++) {
-            if (event.results[i].isFinal) handleVoiceCommand(event.results[i][0].transcript);
+            const transcript = event.results[i][0].transcript.trim();
+            if (!transcript) continue;
+            voiceCaption.textContent = event.results[i].isFinal
+              ? `УСЛЫШАЛА: «${transcript}»`
+              : `СЛУШАЮ: «${transcript}…»`;
+            if (event.results[i].isFinal) handleVoiceCommand(transcript);
           }
         };
         recognition.onerror = (event) => {
           if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
             state.listening = false;
+            state.recognitionActive = false;
             voiceButton.textContent = 'ЗАПУСТИТЬ AI-АГЕНТА';
-            state.agentNote = 'НЕТ ДОСТУПА К МИКРОФОНУ ДЛЯ ГОЛОСОВОГО УПРАВЛЕНИЯ';
+            voiceCaption.textContent = 'МИКРОФОН ЗАПРЕЩЁН. РАЗРЕШИТЕ ЕГО ДЛЯ ЭТОГО САЙТА В НАСТРОЙКАХ БРАУЗЕРА.';
+            state.agentNote = 'НЕТ ДОСТУПА К МИКРОФОНУ';
             state.lastStatus = '';
+          } else if (event.error === 'audio-capture') {
+            voiceCaption.textContent = 'МИКРОФОН НЕ НАЙДЕН ИЛИ ЗАНЯТ ДРУГИМ ПРИЛОЖЕНИЕМ.';
+          } else if (event.error === 'network') {
+            voiceCaption.textContent = 'СЛУЖБА РАСПОЗНАВАНИЯ НЕДОСТУПНА. ПРОВЕРЬТЕ ИНТЕРНЕТ.';
+            state.recognitionRetryDelay = 4000;
+          } else if (event.error === 'no-speech') {
+            voiceCaption.textContent = 'НЕ УСЛЫШАЛА РЕЧЬ · ПРОДОЛЖАЮ СЛУШАТЬ';
           }
         };
         recognition.onend = () => {
-          if (state.listening && !state.speaking && document.visibilityState === 'visible') setTimeout(startRecognition, 350);
+          state.recognitionActive = false;
+          state.recognitionStarting = false;
+          if (state.listening && !state.speaking && document.visibilityState === 'visible') {
+            clearTimeout(state.recognitionRetry);
+            state.recognitionRetry = setTimeout(startRecognition, state.recognitionRetryDelay);
+          }
         };
         state.recognition = recognition;
         return true;
@@ -926,11 +1073,14 @@
       voiceButton.addEventListener('click', () => {
         if (state.listening) {
           state.listening = false;
+          clearTimeout(state.recognitionRetry);
           state.recognition?.stop();
           window.speechSynthesis?.cancel();
+          state.speechId++;
           state.agentController?.abort();
           state.speaking = false;
           voiceButton.textContent = 'ЗАПУСТИТЬ AI-АГЕНТА';
+          voiceCaption.textContent = 'ГОЛОСОВОЙ РЕЖИМ ВЫКЛЮЧЕН';
           return;
         }
         if (!state.recognition && !setupVoice()) return;
@@ -938,11 +1088,8 @@
         state.agentNote = '';
         state.lastVisionRequest = Date.now() - 25_000;
         voiceButton.textContent = 'ОСТАНОВИТЬ AI-АГЕНТА';
+        voiceCaption.textContent = 'ПОДКЛЮЧАЮ МИКРОФОН…';
         startRecognition();
-        if (!state.cameraActive && !state.cameraPending) void enableCamera();
-        speak(state.agentEndpoint
-          ? 'AI-агент включён. Я слушаю вас, наблюдаю через камеру и могу искать в интернете.'
-          : 'Голосовой помощник включён. Подключите Worker в настройках для AI-ответов и анализа камеры.');
       });
 
       document.addEventListener('visibilitychange', () => {
