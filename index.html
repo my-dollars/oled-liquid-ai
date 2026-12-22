@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="description" content="Экспериментальная интерактивная симуляция жидкой субстанции.">
+  <title>OLED Liquid AI</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #000; }
+    body { touch-action: none; color: #fff; }
+    #liquid { position: fixed; inset: 0; display: block; width: 100%; height: 100%; background: #000; filter: contrast(24) brightness(1.15); }
+    .controls { position: fixed; z-index: 1; inset: auto 0 max(24px, env(safe-area-inset-bottom)) 0; display: grid; justify-items: center; gap: 12px; padding: 16px; pointer-events: none; }
+    .controls button { pointer-events: auto; min-height: 48px; padding: 0 22px; border: 1px solid #494949; border-radius: 999px; background: #090909; color: #fff; font: inherit; letter-spacing: .04em; cursor: pointer; }
+    .controls button:hover { border-color: #aaa; }
+    .controls button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+    #status { min-height: 1.4em; color: #aaa; font-size: 12px; letter-spacing: .12em; text-align: center; text-shadow: 0 1px 5px #000; }
+    #cam { display: none; }
+    @media (prefers-reduced-motion: reduce) { .controls { transition: none; } }
+  </style>
+</head>
+<body>
+  <canvas id="liquid" aria-label="Интерактивная анимация белой жидкости"></canvas>
+  <video id="cam" autoplay playsinline muted></video>
+  <main class="controls">
+    <button id="camera-button" type="button">ВКЛЮЧИТЬ КАМЕРУ</button>
+    <div id="status" role="status" aria-live="polite">ДВИГАЙТЕ МЫШЬЮ ИЛИ ПАЛЬЦЕМ</div>
+  </main>
+  <script>
+    (() => {
+      'use strict';
+
+      const canvas = document.querySelector('#liquid');
+      const ctx = canvas.getContext('2d');
+      const video = document.querySelector('#cam');
+      const cameraButton = document.querySelector('#camera-button');
+      const status = document.querySelector('#status');
+      const scanCanvas = document.createElement('canvas');
+      const scanCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
+      const scanWidth = scanCanvas.width = 64;
+      const scanHeight = scanCanvas.height = 48;
+      const state = { width: 0, height: 0, targetX: 0, targetY: 0, agitation: 0, cameraActive: false, previousFrame: null };
+      const particles = Array.from({ length: 30 }, () => ({
+        x: 0, y: 0, vx: 0, vy: 0,
+        radius: 16 + Math.random() * 20,
+        speed: 0.035 + Math.random() * 0.035,
+        angle: Math.random() * Math.PI * 2
+      }));
+
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        state.width = window.innerWidth;
+        state.height = window.innerHeight;
+        canvas.width = Math.round(state.width * dpr);
+        canvas.height = Math.round(state.height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (!state.targetX && !state.targetY) {
+          state.targetX = state.width / 2;
+          state.targetY = state.height / 2;
+        }
+      }
+      window.addEventListener('resize', resize, { passive: true });
+      resize();
+      for (const p of particles) {
+        p.x = state.width / 2 + (Math.random() - 0.5) * 24;
+        p.y = state.height / 2 + (Math.random() - 0.5) * 24;
+      }
+
+      function setTarget(x, y, sensitivity) {
+        const dx = x - state.targetX;
+        const dy = y - state.targetY;
+        const movement = Math.hypot(dx, dy);
+        state.agitation = Math.min(1, state.agitation + movement * sensitivity);
+        state.targetX += dx * 0.35;
+        state.targetY += dy * 0.35;
+      }
+
+      window.addEventListener('pointermove', (event) => {
+        if (!state.cameraActive) setTarget(event.clientX, event.clientY, 0.0025);
+      }, { passive: true });
+
+      async function enableCamera() {
+        if (!navigator.mediaDevices?.getUserMedia) {
+          status.textContent = 'КАМЕРА НЕДОСТУПНА — ИСПОЛЬЗУЙТЕ КАСАНИЕ';
+          return;
+        }
+        cameraButton.disabled = true;
+        cameraButton.textContent = 'ЗАПРАШИВАЕМ ДОСТУП…';
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: { ideal: 160 }, height: { ideal: 120 } },
+            audio: false
+          });
+          video.srcObject = stream;
+          await video.play();
+          state.cameraActive = true;
+          state.previousFrame = null;
+          cameraButton.textContent = 'КАМЕРА ВКЛЮЧЕНА';
+          status.textContent = 'ДВИГАЙТЕ РУКОЙ ПЕРЕД КАМЕРОЙ';
+        } catch (error) {
+          cameraButton.disabled = false;
+          cameraButton.textContent = 'ПОПРОБОВАТЬ ЕЩЁ РАЗ';
+          status.textContent = error.name === 'NotAllowedError'
+            ? 'ДОСТУП ЗАПРЕЩЁН — РАЗРЕШИТЕ КАМЕРУ В БРАУЗЕРЕ'
+            : 'КАМЕРА НЕ ЗАПУСТИЛАСЬ — УПРАВЛЯЙТЕ КАСАНИЕМ';
+        }
+      }
+      cameraButton.addEventListener('click', () => {
+        if (document.documentElement.requestFullscreen) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        }
+        enableCamera();
+      });
+
+      function trackMotion() {
+        if (!state.cameraActive || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
+        scanCtx.drawImage(video, 0, 0, scanWidth, scanHeight);
+        const frame = scanCtx.getImageData(0, 0, scanWidth, scanHeight).data;
+        if (state.previousFrame) {
+          let sumX = 0, sumY = 0, weight = 0;
+          for (let y = 0; y < scanHeight; y++) {
+            for (let x = 0; x < scanWidth; x++) {
+              const i = (y * scanWidth + x) * 4;
+              const diff = Math.abs(frame[i] - state.previousFrame[i])
+                + Math.abs(frame[i + 1] - state.previousFrame[i + 1])
+                + Math.abs(frame[i + 2] - state.previousFrame[i + 2]);
+              if (diff > 65) {
+                const mirroredX = scanWidth - 1 - x;
+                sumX += mirroredX * diff;
+                sumY += y * diff;
+                weight += diff;
+              }
+            }
+          }
+          if (weight > 1500) {
+            const x = (sumX / weight / scanWidth) * state.width;
+            const y = (sumY / weight / scanHeight) * state.height;
+            setTarget(x, y, 0.0015);
+          }
+        }
+        state.previousFrame = new Uint8ClampedArray(frame);
+      }
+
+      function animate() {
+        trackMotion();
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, state.width, state.height);
+        state.agitation *= 0.965;
+
+        // Локальная адаптивная логика: сила движения меняет характер и размер жидкости.
+        const mood = state.agitation > 0.58 ? 'ЭНЕРГИЧНО' : state.agitation > 0.2 ? 'ИГРИВО' : 'СПОКОЙНО';
+        status.textContent = state.cameraActive
+          ? `КАМЕРА · ${mood} · ЛОКАЛЬНАЯ АДАПТИВНАЯ МОДЕЛЬ`
+          : `МЫШЬ / КАСАНИЕ · ${mood} · ЛОКАЛЬНАЯ АДАПТИВНАЯ МОДЕЛЬ`;
+
+        ctx.filter = 'blur(12px)';
+        ctx.fillStyle = '#fff';
+        const spread = 12 + state.agitation * 95;
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          p.angle += 0.02 + state.agitation * 0.08;
+          const goalX = state.targetX + Math.cos(p.angle + i) * spread;
+          const goalY = state.targetY + Math.sin(p.angle * 1.3 + i) * spread;
+          p.vx = (p.vx + (goalX - p.x) * p.speed) * 0.82;
+          p.vy = (p.vy + (goalY - p.y) * p.speed) * 0.82;
+          p.x += p.vx;
+          p.y += p.vy;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.filter = 'none';
+        requestAnimationFrame(animate);
+      }
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
