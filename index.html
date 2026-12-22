@@ -104,7 +104,8 @@
         gazeAvailable: false, gazeRaw: null, gazeBaseline: null, gazeSamples: [],
         gazeVector: { x: 0, y: 0 }, gazeIntensity: 0, previousGazeRaw: null,
         lastFaceDetection: 0, lastGazeDetection: 0,
-        cameraFacingMode: 'environment', cameraWanted: false,
+        cameraFacingMode: 'environment', cameraWanted: false, cameraDeviceId: '',
+        cameraName: '', availableCameras: [],
         recognition: null, listening: false, speaking: false,
         recognitionActive: false, recognitionStarting: false, recognitionRetry: null,
         recognitionRetryDelay: 500, speechId: 0,
@@ -310,15 +311,22 @@
         }
       }
 
-      async function requestCameraStream(facingMode) {
-        const videoConstraints = {
-          facingMode: { exact: facingMode },
-          width: { ideal: 640 },
-          height: { ideal: 480 }
-        };
+      async function requestCameraStream(facingMode, deviceId = '') {
+        const videoConstraints = deviceId
+          ? {
+              deviceId: { exact: deviceId },
+              width: { ideal: 640 },
+              height: { ideal: 480 }
+            }
+          : {
+              facingMode: { exact: facingMode },
+              width: { ideal: 640 },
+              height: { ideal: 480 }
+            };
         try {
           return await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false });
         } catch (error) {
+          if (deviceId) throw error;
           if (!['OverconstrainedError', 'NotFoundError'].includes(error.name)) throw error;
           const devices = await navigator.mediaDevices.enumerateDevices();
           const direction = facingMode === 'environment'
@@ -337,7 +345,27 @@
         }
       }
 
-      async function enableCamera(facingMode = state.cameraFacingMode) {
+      async function refreshCameraDevices(stream, requestId) {
+        if (!navigator.mediaDevices.enumerateDevices) return;
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          if (requestId !== state.cameraRequestId || state.cameraStream !== stream) return;
+          state.availableCameras = devices
+            .filter((device) => device.kind === 'videoinput' && device.deviceId)
+            .filter((device, index, list) => list.findIndex((entry) => entry.deviceId === device.deviceId) === index);
+          const track = stream.getVideoTracks()[0];
+          const settings = track?.getSettings?.() || {};
+          state.cameraDeviceId = settings.deviceId || state.cameraDeviceId;
+          if (settings.facingMode === 'user' || settings.facingMode === 'environment') {
+            state.cameraFacingMode = settings.facingMode;
+          }
+          state.cameraName = state.availableCameras.find((device) => device.deviceId === state.cameraDeviceId)?.label || '';
+        } catch (error) {
+          console.warn('Available cameras could not be enumerated:', error);
+        }
+      }
+
+      async function enableCamera(facingMode = state.cameraFacingMode, deviceId = '') {
         if (state.cameraActive || state.cameraPending) return;
         if (!navigator.mediaDevices?.getUserMedia) {
           state.cameraError = 'КАМЕРА НЕДОСТУПНА В ЭТОМ БРАУЗЕРЕ';
@@ -349,7 +377,7 @@
         state.cameraError = '';
         let stream;
         try {
-          stream = await requestCameraStream(facingMode);
+          stream = await requestCameraStream(facingMode, deviceId);
           if (requestId !== state.cameraRequestId) {
             stream.getTracks().forEach((track) => track.stop());
             return;
@@ -368,6 +396,8 @@
           state.cameraStream = stream;
           state.cameraActive = true;
           state.cameraError = '';
+          state.cameraDeviceId = deviceId || stream.getVideoTracks()[0]?.getSettings?.().deviceId || '';
+          await refreshCameraDevices(stream, requestId);
           state.previousFrame = null;
           state.gazeBaseline = null;
           state.gazeSamples = [];
@@ -423,25 +453,49 @@
         stopCamera('КАМЕРА ВЫКЛЮЧЕНА');
       }
 
-      async function setCameraFacing(facingMode) {
+      function cameraFacingFromLabel(label, fallback) {
+        if (/(front|user|передн|селфи)/i.test(label)) return 'user';
+        if (/(back|rear|environment|задн|основн|тылов)/i.test(label)) return 'environment';
+        return fallback;
+      }
+
+      async function setCameraSelection(facingMode, deviceId = '', label = '') {
         const previous = state.cameraFacingMode;
-        if (state.cameraActive && previous === facingMode) return;
+        const previousDeviceId = state.cameraDeviceId;
+        const hadCamera = state.cameraActive || state.cameraPending;
+        if (state.cameraActive && (deviceId ? deviceId === previousDeviceId : previous === facingMode)) return;
         if (state.cameraActive || state.cameraPending) stopCamera('ПЕРЕКЛЮЧАЮ КАМЕРУ');
         state.cameraWanted = true;
         state.cameraError = '';
-        await enableCamera(facingMode);
+        await enableCamera(facingMode, deviceId);
         if (!state.cameraActive) {
-          const failedMode = facingMode;
+          const failedLabel = label || (facingMode === 'environment' ? 'сзади' : 'спереди');
           state.cameraFacingMode = previous;
           state.cameraError = '';
-          if (state.cameraWanted) await enableCamera(previous);
-          speak(`Камера ${failedMode === 'environment' ? 'сзади' : 'спереди'} недоступна. Возвращаю предыдущую.`);
+          if (hadCamera && state.cameraWanted) await enableCamera(previous, previousDeviceId);
+          speak(`Не удалось включить камеру ${failedLabel}.`);
           return;
         }
-        speak(`Включила камеру ${facingMode === 'environment' ? 'сзади' : 'спереди'}.`);
+        speak(label ? `Переключила камеру: ${label}.` : `Включила камеру ${facingMode === 'environment' ? 'сзади' : 'спереди'}.`);
+      }
+
+      async function setCameraFacing(facingMode) {
+        if (state.cameraActive) await refreshCameraDevices(state.cameraStream, state.cameraRequestId);
+        const labelPattern = facingMode === 'user'
+          ? /(front|user|передн|селфи)/i
+          : /(back|rear|environment|задн|основн|тылов)/i;
+        const camera = state.availableCameras.find((device) => labelPattern.test(device.label));
+        await setCameraSelection(facingMode, camera?.deviceId || '', camera?.label || '');
       }
 
       async function switchCamera() {
+        if (state.cameraActive) await refreshCameraDevices(state.cameraStream, state.cameraRequestId);
+        if (state.availableCameras.length > 1) {
+          const currentIndex = state.availableCameras.findIndex((camera) => camera.deviceId === state.cameraDeviceId);
+          const nextCamera = state.availableCameras[(currentIndex + 1 + state.availableCameras.length) % state.availableCameras.length];
+          await setCameraSelection(cameraFacingFromLabel(nextCamera.label, state.cameraFacingMode), nextCamera.deviceId, nextCamera.label || 'следующую камеру');
+          return;
+        }
         const next = state.cameraFacingMode === 'user' ? 'environment' : 'user';
         await setCameraFacing(next);
       }
@@ -651,7 +705,7 @@
         if (state.cameraError) return state.cameraError;
         if (state.agentNote) return state.agentNote;
         if (state.listening && state.cameraActive) {
-          const camera = state.cameraFacingMode === 'user' ? 'ФРОНТАЛЬНАЯ' : 'ЗАДНЯЯ';
+          const camera = state.cameraName || (state.cameraFacingMode === 'user' ? 'ФРОНТАЛЬНАЯ' : 'ЗАДНЯЯ');
           return state.gazeAvailable ? `ЛЮМ СЛУШАЕТ И ВИДИТ · ${camera} КАМЕРА` : `ЛЮМ СЛУШАЕТ · ИЩУ ЛИЦО · ${camera} КАМЕРА`;
         }
         return state.listening ? 'ЛЮМ СЛУШАЕТ · КАМЕРА ВЫКЛЮЧЕНА' : 'ЛЮМ ГОТОВА К ЗАПУСКУ';
