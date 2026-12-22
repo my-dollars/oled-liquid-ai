@@ -41,7 +41,7 @@
       const scanCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
       const scanWidth = scanCanvas.width = 64;
       const scanHeight = scanCanvas.height = 48;
-      const state = { width: 0, height: 0, targetX: 0, targetY: 0, agitation: 0, cameraActive: false, previousFrame: null };
+      const state = { width: 0, height: 0, targetX: 0, targetY: 0, agitation: 0, cameraActive: false, cameraError: '', previousFrame: null };
       const particles = Array.from({ length: 30 }, () => ({
         x: 0, y: 0, vx: 0, vy: 0,
         radius: 16 + Math.random() * 20,
@@ -83,31 +83,34 @@
 
       async function enableCamera() {
         if (!navigator.mediaDevices?.getUserMedia) {
-          status.textContent = 'КАМЕРА НЕДОСТУПНА — ИСПОЛЬЗУЙТЕ КАСАНИЕ';
+          state.cameraError = 'КАМЕРА НЕДОСТУПНА — ИСПОЛЬЗУЙТЕ КАСАНИЕ';
           return;
         }
         cameraButton.disabled = true;
         cameraButton.textContent = 'ЗАПРАШИВАЕМ ДОСТУП…';
+        let stream;
         try {
-          const stream = await navigator.mediaDevices.getUserMedia({
+          stream = await navigator.mediaDevices.getUserMedia({
             video: { facingMode: 'user', width: { ideal: 160 }, height: { ideal: 120 } },
             audio: false
           });
           video.srcObject = stream;
           await video.play();
           state.cameraActive = true;
+          state.cameraError = '';
           state.previousFrame = null;
           cameraButton.textContent = 'КАМЕРА ВКЛЮЧЕНА';
-          status.textContent = 'ДВИГАЙТЕ РУКОЙ ПЕРЕД КАМЕРОЙ';
         } catch (error) {
+          stream?.getTracks().forEach((track) => track.stop());
           cameraButton.disabled = false;
           cameraButton.textContent = 'ПОПРОБОВАТЬ ЕЩЁ РАЗ';
-          status.textContent = error.name === 'NotAllowedError'
-            ? 'ДОСТУП ЗАПРЕЩЁН — РАЗРЕШИТЕ КАМЕРУ В БРАУЗЕРЕ'
+          state.cameraError = error.name === 'NotAllowedError'
+            ? 'ДОСТУП ЗАПРЕЩЁН — УПРАВЛЯЙТЕ КАСАНИЕМ'
             : 'КАМЕРА НЕ ЗАПУСТИЛАСЬ — УПРАВЛЯЙТЕ КАСАНИЕМ';
         }
       }
       cameraButton.addEventListener('click', () => {
+        state.cameraError = '';
         if (document.documentElement.requestFullscreen) {
           document.documentElement.requestFullscreen().catch(() => {});
         }
@@ -151,9 +154,9 @@
 
         // Локальная адаптивная логика: сила движения меняет характер и размер жидкости.
         const mood = state.agitation > 0.58 ? 'ЭНЕРГИЧНО' : state.agitation > 0.2 ? 'ИГРИВО' : 'СПОКОЙНО';
-        status.textContent = state.cameraActive
+        status.textContent = state.cameraError || (state.cameraActive
           ? `КАМЕРА · ${mood} · ЛОКАЛЬНАЯ АДАПТИВНАЯ МОДЕЛЬ`
-          : `МЫШЬ / КАСАНИЕ · ${mood} · ЛОКАЛЬНАЯ АДАПТИВНАЯ МОДЕЛЬ`;
+          : `МЫШЬ / КАСАНИЕ · ${mood} · ЛОКАЛЬНАЯ АДАПТИВНАЯ МОДЕЛЬ`);
 
         ctx.filter = 'blur(12px)';
         ctx.fillStyle = '#fff';
