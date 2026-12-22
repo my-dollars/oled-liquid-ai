@@ -89,8 +89,9 @@
       const state = {
         width: 0, height: 0, targetX: 0, targetY: 0, smoothX: 0, smoothY: 0,
         agitation: 0, cameraActive: false, cameraError: '', previousFrame: null,
-        holding: false, holdAmount: 0, pressStart: 0, pressX: 0, pressY: 0,
+        holding: false, holdAmount: 0, pressStart: 0, pressX: 0, pressY: 0, holdThemeSwitched: false,
         pointerOverrideUntil: 0, faceLandmarker: null, faceLoading: false,
+        cameraRequestId: 0, cameraStream: null, cameraPending: false,
         gazeAvailable: false, gazeRaw: null, gazeBaseline: null, gazeSamples: [],
         lastFaceDetection: 0, lastGazeDetection: 0, calibrating: false,
         calibrationIndex: 0, calibrationSamples: [], calibrationPairs: [],
@@ -147,6 +148,7 @@
         state.pressStart = performance.now();
         state.pressX = event.clientX;
         state.pressY = event.clientY;
+        state.holdThemeSwitched = false;
         state.pointerOverrideUntil = state.pressStart + 1800;
         setTarget(event.clientX, event.clientY, 0.003);
         canvas.setPointerCapture(event.pointerId);
@@ -327,40 +329,67 @@
         setTarget(state.smoothX, state.smoothY, 0.0007);
       }
 
-      async function loadEyeTracker() {
+      async function loadEyeTracker(requestId) {
         if (state.faceLandmarker || state.faceLoading) return;
         state.faceLoading = true;
         try {
           const { FaceLandmarker, FilesetResolver } = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs');
           const fileset = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm');
-          state.faceLandmarker = await FaceLandmarker.createFromOptions(fileset, {
+          const landmarker = await FaceLandmarker.createFromOptions(fileset, {
             baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task' },
             runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: false,
             minFaceDetectionConfidence: 0.55, minTrackingConfidence: 0.55
           });
-          if (state.cameraActive) {
+          if (requestId !== state.cameraRequestId || !state.cameraActive) {
+            landmarker.close();
+            return;
+          }
+          state.faceLandmarker = landmarker;
+          if (state.cameraActive && requestId === state.cameraRequestId) {
             calibrateButton.disabled = false;
             state.cameraError = '';
           }
         } catch (error) {
-          state.cameraError = 'ТРЕКЕР ВЗГЛЯДА НЕ ЗАГРУЗИЛСЯ — РУКА РАБОТАЕТ';
+          if (requestId === state.cameraRequestId && state.cameraActive) {
+            state.cameraError = 'ТРЕКЕР ВЗГЛЯДА НЕ ЗАГРУЗИЛСЯ — РУКА РАБОТАЕТ';
+          }
         } finally {
           state.faceLoading = false;
+          if (state.cameraActive && !state.faceLandmarker && !state.cameraError) {
+            void loadEyeTracker(state.cameraRequestId);
+          }
         }
       }
 
       async function enableCamera() {
+        if (state.cameraActive || state.cameraPending) return;
         if (!navigator.mediaDevices?.getUserMedia) {
           state.cameraError = 'КАМЕРА НЕДОСТУПНА — ИСПОЛЬЗУЙТЕ КАСАНИЕ';
           return;
         }
-        cameraButton.disabled = true;
-        cameraButton.textContent = 'ЗАПРАШИВАЕМ ДОСТУП…';
+        const requestId = ++state.cameraRequestId;
+        state.cameraPending = true;
+        cameraButton.disabled = false;
+        cameraButton.textContent = 'ОТМЕНИТЬ ЗАПРОС КАМЕРЫ';
         let stream;
         try {
           stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+          if (requestId !== state.cameraRequestId) {
+            stream.getTracks().forEach((track) => track.stop());
+            return;
+          }
           video.srcObject = stream;
           await video.play();
+          if (requestId !== state.cameraRequestId) {
+            stream.getTracks().forEach((track) => track.stop());
+            if (video.srcObject === stream) {
+              video.pause();
+              video.srcObject = null;
+            }
+            return;
+          }
+          state.cameraPending = false;
+          state.cameraStream = stream;
           state.cameraActive = true;
           state.cameraError = '';
           state.previousFrame = null;
@@ -368,37 +397,57 @@
           state.gazeSamples = [];
           state.gazeTransform = null;
           state.gazeAvailable = false;
+          for (const track of stream.getTracks()) {
+            track.addEventListener('ended', () => {
+              if (state.cameraStream === stream) stopCamera('КАМЕРА ОСТАНОВЛЕНА');
+            }, { once: true });
+          }
           cameraButton.disabled = false;
           cameraButton.textContent = 'ВЫКЛЮЧИТЬ КАМЕРУ';
-          void loadEyeTracker();
+          void loadEyeTracker(requestId);
         } catch (error) {
           stream?.getTracks().forEach((track) => track.stop());
+          if (requestId !== state.cameraRequestId) return;
+          state.cameraPending = false;
           cameraButton.disabled = false;
           cameraButton.textContent = 'ПОПРОБОВАТЬ ЕЩЁ РАЗ';
           state.cameraError = error.name === 'NotAllowedError' ? 'ДОСТУП К КАМЕРЕ ЗАПРЕЩЁН' : 'НЕ УДАЛОСЬ ЗАПУСТИТЬ КАМЕРУ';
         }
       }
 
-      function disableCamera() {
-        for (const track of video.srcObject?.getTracks() ?? []) track.stop();
-        video.pause();
-        video.srcObject = null;
+      function stopCamera(message) {
+        state.cameraRequestId++;
+        state.cameraPending = false;
+        const stream = state.cameraStream ?? video.srcObject;
+        state.cameraStream = null;
         state.cameraActive = false;
+        for (const track of stream?.getTracks() ?? []) track.stop();
+        video.pause();
+        if (video.srcObject === stream || !stream) video.srcObject = null;
         state.gazeAvailable = false;
         state.previousFrame = null;
         state.gazeBaseline = null;
         state.gazeTransform = null;
-        state.faceLandmarker?.close();
-        state.faceLandmarker = null;
+        try {
+          state.faceLandmarker?.close();
+        } catch (error) {
+          console.error('Failed to release the face tracker:', error);
+        } finally {
+          state.faceLandmarker = null;
+        }
         calibrateButton.disabled = true;
         state.calibrating = false;
         calibration.classList.remove('active');
         cameraButton.disabled = false;
         cameraButton.textContent = 'ВКЛЮЧИТЬ КАМЕРУ И ВЗГЛЯД';
-        state.cameraError = 'КАМЕРА И МИКРОФОН КАМЕРЫ ВЫКЛЮЧЕНЫ';
+        state.cameraError = message;
+      }
+
+      function disableCamera() {
+        stopCamera('КАМЕРА ВЫКЛЮЧЕНА');
       }
       cameraButton.addEventListener('click', () => {
-        if (state.cameraActive) {
+        if (state.cameraActive || state.cameraPending) {
           disableCamera();
           return;
         }
@@ -504,6 +553,11 @@
       }
 
       function drawLiquid(now) {
+        if (state.holding && !state.holdThemeSwitched && now - state.pressStart >= 330) {
+          state.theme = state.theme === 'dark' ? 'light' : 'dark';
+          document.body.classList.toggle('light', state.theme === 'light');
+          state.holdThemeSwitched = true;
+        }
         const background = state.theme === 'dark' ? '#000000' : '#f2f0eb';
         const foreground = state.theme === 'dark' ? '#ffffff' : '#111018';
         ctx.fillStyle = background;
@@ -595,10 +649,10 @@
         } else if (/(помощь|что ты умеешь)/.test(text)) {
           speak('Скажите: включи или выключи камеру, светлая или тёмная тема, либо найди и ваш запрос. Короткое касание меняет тему, удержание создаёт сингулярность.');
         } else if (/(выключи|останови).*(камер|взгляд)/.test(text)) {
-          if (state.cameraActive) disableCamera();
+          if (state.cameraActive || state.cameraPending) disableCamera();
           speak('Камера выключена.');
         } else if (/(включи|запусти).*(камер|взгляд)/.test(text)) {
-          if (!state.cameraActive) void enableCamera();
+          if (!state.cameraActive && !state.cameraPending) void enableCamera();
           speak('Включаю камеру.');
         } else if (/(светл|бел).*тем/.test(text)) {
           state.theme = 'light';
