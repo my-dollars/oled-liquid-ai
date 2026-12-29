@@ -386,7 +386,7 @@
         cameraButton.textContent = 'ЗАПРАШИВАЕМ ДОСТУП…';
         let stream;
         try {
-          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facingMode }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facingMode }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
           video.srcObject = stream;
           await video.play();
           state.cameraActive = true;
@@ -402,6 +402,7 @@
           void loadEyeTracker();
           // Omnia starts listening as soon as camera access is granted.
           startVoiceListening(false);
+          void checkWorkerHealth();
         } catch (error) {
           stream?.getTracks().forEach((track) => track.stop());
           cameraButton.disabled = false;
@@ -567,6 +568,20 @@
 
       function setAIState(mode,energy){state.aiMode=mode;state.aiEnergy=Math.max(0,Math.min(1,energy));state.agitation=Math.max(state.agitation,mode==='thinking'?0.55:0.25);}
       function addChatLine(role,message){const p=document.createElement('p');p.textContent=(role==='user'?'ВЫ: ':'OMNIA: ')+message;chatLog.appendChild(p);while(chatLog.children.length>8)chatLog.firstElementChild.remove();chatLog.scrollTop=chatLog.scrollHeight;}
+      async function checkWorkerHealth() {
+        try {
+          const response = await fetch(AI_ENDPOINT.replace(/\\/api\\/chat$/, '/health'));
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'Worker unavailable');
+          if (!data.gigachatConfigured) {
+            setStatus('СЕРВЕР ДОСТУПЕН · НЕ НАСТРОЕН СЕКРЕТ GIGACHAT_CREDENTIALS');
+          } else {
+            setStatus('СЕРВЕР И GIGACHAT ПОДКЛЮЧЕНЫ · ОЖИДАЮ ЗАПРОС');
+          }
+        } catch (error) {
+          console.warn('Omnia health check failed', error);
+        }
+      }
       function cameraFrame(){if(!state.cameraActive||video.readyState<HTMLMediaElement.HAVE_CURRENT_DATA)return null;const c=document.createElement('canvas');const scale=Math.min(1,640/video.videoWidth);c.width=Math.max(1,Math.round(video.videoWidth*scale));c.height=Math.max(1,Math.round(video.videoHeight*scale));c.getContext('2d').drawImage(video,0,0,c.width,c.height);return c.toDataURL('image/jpeg',0.6);}
       function optionsVoiceAvailable(){return 'speechSynthesis' in window;}
       async function sendToAI(raw,withVision=false){
