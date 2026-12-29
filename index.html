@@ -400,6 +400,8 @@
           cameraButton.disabled = false;
           cameraButton.textContent = 'ВЫКЛЮЧИТЬ КАМЕРУ';
           void loadEyeTracker();
+          // Omnia starts listening as soon as camera access is granted.
+          startVoiceListening(false);
         } catch (error) {
           stream?.getTracks().forEach((track) => track.stop());
           cameraButton.disabled = false;
@@ -706,6 +708,15 @@
         return true;
       }
 
+      function startVoiceListening(announce = true) {
+        if (!state.recognition && !setupVoice()) return false;
+        state.listening = true;
+        voiceButton.textContent = 'ВЫКЛЮЧИТЬ ГОЛОС';
+        startRecognition();
+        if (announce) speak('Голосовой помощник включён. Я слушаю.');
+        return true;
+      }
+
       voiceButton.addEventListener('click', () => {
         if (state.listening) {
           state.listening = false;
@@ -715,11 +726,7 @@
           voiceButton.textContent = 'ВКЛЮЧИТЬ ГОЛОС';
           return;
         }
-        if (!state.recognition && !setupVoice()) return;
-        state.listening = true;
-        voiceButton.textContent = 'ВЫКЛЮЧИТЬ ГОЛОС';
-        startRecognition();
-        speak('Голосовой помощник включён. Скажите «помощь», чтобы услышать команды.');
+        startVoiceListening(true);
       });
 
       document.addEventListener('visibilitychange', () => {
