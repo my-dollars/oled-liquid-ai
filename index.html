@@ -579,7 +579,26 @@
           const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.code||data.error||('HTTP '+response.status));
           const answer=String(data.reply||'Ответ пустой.');state.conversation.push({role:'assistant',content:answer});state.conversation=state.conversation.slice(-10);
           addChatLine('assistant',answer);setAIState('speaking',1);setStatus('OMNIA ОТВЕЧАЕТ');speak(answer);
-        }catch(error){state.conversation.pop();setAIState('error',0.3);addChatLine('assistant','Ошибка связи: '+error.message);setStatus('НЕТ СВЯЗИ С ИИ-СЕРВЕРОМ');speak('Не удалось связаться с сервером. Проверьте адрес Worker.');}
+        }catch(error){
+          state.conversation.pop();
+          setAIState('error',0.3);
+          const code=String(error?.message||'').trim();
+          const diagnostics={
+            GIGACHAT_NOT_CONFIGURED:'На Worker не добавлен секрет GIGACHAT_CREDENTIALS.',
+            GIGACHAT_OAUTH_CONNECTION:'Worker не смог подключиться к серверу авторизации GigaChat.',
+            GIGACHAT_OAUTH:'GigaChat отклонил авторизацию. Проверьте ключ и scope.',
+            GIGACHAT_OAUTH_RESPONSE:'GigaChat вернул неожиданный ответ авторизации.',
+            GIGACHAT_CHAT:'Авторизация прошла, но запрос к модели GigaChat завершился ошибкой.',
+            GIGACHAT_UPLOAD:'GigaChat не принял изображение с камеры.',
+            GIGACHAT_UPLOAD_CONNECTION:'Нет соединения с файловым API GigaChat.',
+            GIGACHAT_EMPTY_REPLY:'GigaChat вернул пустой ответ.',
+            'Failed to fetch':'Браузер не смог обратиться к Worker. Возможны адрес, CORS или сетевое ограничение.'
+          };
+          const detail=diagnostics[code]||('Код: '+(code||'неизвестная ошибка'));
+          addChatLine('assistant','Диагностика: '+detail);
+          setStatus('ОШИБКА ИИ · '+(code||'СЕТЬ'));
+          speak('Omnia получила ошибку сервера. Подробности и код показаны на экране.');
+        }
         finally{state.sending=false;sendButton.disabled=false;if(!state.speaking)setAIState('idle',0.1);}
       }
       chatForm.addEventListener('submit',event=>{event.preventDefault();void sendToAI(chatInput.value,state.cameraActive);});
