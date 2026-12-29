@@ -25,6 +25,14 @@
     .search-form button { min-height: 40px; }
     #search-result { min-height: 1.2em; color: #c9c9c9; font-size: 12px; pointer-events: auto; }
     #search-result a { color: inherit; }
+    .ai-panel{width:min(520px,96vw);display:grid;gap:6px;pointer-events:auto}
+    .ai-row{display:flex;gap:6px;width:100%}
+    .ai-row input{min-width:0;flex:1;height:38px;padding:0 12px;border:1px solid #444;border-radius:18px;background:#080808;color:#fff;font:inherit;font-size:12px;user-select:text}
+    .ai-row button{min-height:38px;padding:0 12px;border:1px solid #555;border-radius:18px;background:#101010;color:#fff;font:inherit;font-size:11px}
+    #chat-log{max-height:16vh;overflow:auto;color:#ddd;font-size:12px;line-height:1.4;text-align:left}
+    #chat-log p{margin:3px 0}
+    body.light .ai-row input,body.light .ai-row button{background:#f7f5f0;color:#111;border-color:#999}
+    body.light #chat-log{color:#222}
     #calibration { position: fixed; z-index: 3; inset: 0; display: none; touch-action: manipulation; }
     #calibration.active { display: block; }
     #calibration-message { position: absolute; top: max(20px, env(safe-area-inset-top)); left: 50%; width: min(90vw, 460px); transform: translateX(-50%); padding: 12px 16px; border: 1px solid #444; border-radius: 14px; background: #080808eF; color: #fff; font-size: 14px; line-height: 1.5; text-align: center; }
@@ -47,8 +55,13 @@
       <button id="camera-button" type="button">ВКЛЮЧИТЬ КАМЕРУ И ВЗГЛЯД</button>
       <button id="calibrate-button" type="button" disabled>КАЛИБРОВАТЬ ВЗГЛЯД</button>
       <button id="voice-button" type="button">ВКЛЮЧИТЬ ГОЛОС</button>
+      <button id="flip-camera-button" type="button">СМЕНИТЬ КАМЕРУ</button>
     </div>
-    <div id="status" role="status" aria-live="polite">КАСАНИЕ МЕНЯЕТ ТЕМУ · УДЕРЖИВАЙТЕ ДЛЯ СИНГУЛЯРНОСТИ</div>
+    <div id="status" role="status" aria-live="polite">ЯДРО ОЖИДАЕТ · КАСАЙТЕСЬ ЖИДКОСТИ</div>
+    <section class="ai-panel"><div id="chat-log" aria-live="polite"></div>
+      <div class="ai-row"><input id="api-url" type="url" placeholder="Worker URL: https://...workers.dev/api/chat"><button id="save-api" type="button">СОХРАНИТЬ</button></div>
+      <form id="chat-form" class="ai-row"><input id="chat-input" maxlength="2000" placeholder="Скажи Omnia что-нибудь…"><button id="send-button" type="submit">ОТПРАВИТЬ</button></form>
+    </section>
     <form id="search-form" class="search-form">
       <input id="search-input" type="search" placeholder="Попросите найти в интернете…" aria-label="Поиск в интернете">
       <button type="submit">ИСКАТЬ</button>
@@ -70,6 +83,13 @@
       const cameraButton = document.querySelector('#camera-button');
       const calibrateButton = document.querySelector('#calibrate-button');
       const voiceButton = document.querySelector('#voice-button');
+      const flipCameraButton = document.querySelector('#flip-camera-button');
+      const apiUrlInput = document.querySelector('#api-url');
+      const saveApiButton = document.querySelector('#save-api');
+      const chatForm = document.querySelector('#chat-form');
+      const chatInput = document.querySelector('#chat-input');
+      const sendButton = document.querySelector('#send-button');
+      const chatLog = document.querySelector('#chat-log');
       const status = document.querySelector('#status');
       const searchForm = document.querySelector('#search-form');
       const searchInput = document.querySelector('#search-input');
@@ -95,8 +115,11 @@
         lastFaceDetection: 0, lastGazeDetection: 0, calibrating: false,
         calibrationIndex: 0, calibrationSamples: [], calibrationPairs: [],
         gazeTransform: null, recognition: null, listening: false, speaking: false,
-        lastStatus: '', theme: 'dark', lastHandAnalysis: 0
+        lastStatus: '', theme: 'dark', lastHandAnalysis: 0,
+        cameraFacing: 'environment', aiMode: 'idle', aiEnergy: 0,
+        conversation: [], sending: false
       };
+      apiUrlInput.value = localStorage.getItem('omnia-api-url') || '';
       const particles = Array.from({ length: 64 }, () => ({
         x: 0, y: 0, vx: 0, vy: 0, radius: 5 + Math.random() * 15,
         speed: 0.025 + Math.random() * 0.035, angle: Math.random() * Math.PI * 2,
@@ -167,12 +190,9 @@
         const duration = performance.now() - state.pressStart;
         const movement = Math.hypot(state.targetX - state.pressX, state.targetY - state.pressY);
         state.holding = false;
-        if (duration < 330 && movement < 18) {
-          state.theme = state.theme === 'dark' ? 'light' : 'dark';
-          document.body.classList.toggle('light', state.theme === 'light');
-        } else {
-          state.agitation = Math.min(1, state.agitation + 0.48);
-        }
+        state.aiEnergy = Math.min(1, state.aiEnergy + 0.5);
+        state.agitation = Math.min(1, state.agitation + (movement > 18 ? 0.55 : 0.3));
+        if (duration > 550) state.holdAmount = Math.max(state.holdAmount, 0.3);
         state.pointerOverrideUntil = performance.now() + 400;
       }
       canvas.addEventListener('pointerup', releasePointer);
@@ -349,7 +369,7 @@
         }
       }
 
-      async function enableCamera() {
+      async function enableCamera(facingMode = state.cameraFacing) {
         if (!navigator.mediaDevices?.getUserMedia) {
           state.cameraError = 'КАМЕРА НЕДОСТУПНА — ИСПОЛЬЗУЙТЕ КАСАНИЕ';
           return;
@@ -358,10 +378,11 @@
         cameraButton.textContent = 'ЗАПРАШИВАЕМ ДОСТУП…';
         let stream;
         try {
-          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facingMode }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
           video.srcObject = stream;
           await video.play();
           state.cameraActive = true;
+          state.cameraFacing = facingMode;
           state.cameraError = '';
           state.previousFrame = null;
           state.gazeBaseline = null;
@@ -404,8 +425,20 @@
         }
         state.cameraError = '';
         if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
-        void enableCamera();
+        void enableCamera(state.cameraFacing);
       });
+      async function switchCamera() {
+        const next = state.cameraFacing === 'user' ? 'environment' : 'user';
+        if (state.cameraActive) {
+          for (const track of video.srcObject?.getTracks() ?? []) track.stop();
+          video.srcObject = null; state.cameraActive = false;
+          state.faceLandmarker?.close(); state.faceLandmarker = null;
+          state.gazeAvailable = false; calibrateButton.disabled = true;
+        }
+        state.cameraFacing = next;
+        await enableCamera(next);
+      }
+      flipCameraButton.addEventListener('click', () => void switchCamera());
 
       function trackHandMotion(now) {
         if (!state.cameraActive || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || now - state.lastHandAnalysis < 80) return;
@@ -512,15 +545,16 @@
         state.agitation *= 0.965;
         state.holdAmount = Math.max(0, Math.min(1, state.holdAmount + (state.holding ? 0.024 : -0.035)));
 
-        const pulse = 0.5 + Math.sin(now * 0.004) * 0.5;
-        const singularity = state.holdAmount;
-        const spread = 14 + state.agitation * 100;
+        state.aiEnergy *= 0.992;
+        const pulse = 0.5 + Math.sin(now * (state.aiMode === 'thinking' ? 0.009 : 0.004)) * 0.5;
+        const singularity = Math.max(state.holdAmount,state.aiEnergy * 0.4);
+        const spread = 14 + state.agitation * 100 + (state.aiMode === 'thinking' ? 18 : 0);
         ctx.filter = 'blur(10px)';
         ctx.fillStyle = foreground;
         for (let i = 0; i < particles.length; i++) {
           const p = particles[i];
           p.angle += 0.012 + state.agitation * 0.065 + singularity * 0.075;
-          const orbit = spread * (1 - singularity * 0.83) + singularity * (8 + p.orbit * 18);
+          const orbit = spread * (1 - singularity * 0.83) + singularity * (8 + p.orbit * 18) + (state.aiMode === 'speaking' ? Math.sin(now * 0.012 + i) * 8 : 0);
           const goalX = state.targetX + Math.cos(p.angle + i * 0.21) * orbit;
           const goalY = state.targetY + Math.sin(p.angle * 1.17 + i * 0.21) * orbit * 0.72;
           const dx = p.x - state.targetX;
@@ -554,16 +588,39 @@
         return `${mode} · ${voice} ${hold}`;
       }
 
+      function setAIState(mode,energy){state.aiMode=mode;state.aiEnergy=Math.max(0,Math.min(1,energy));state.agitation=Math.max(state.agitation,mode==='thinking'?0.55:0.25);}
+      function addChatLine(role,message){const p=document.createElement('p');p.textContent=(role==='user'?'ВЫ: ':'OMNIA: ')+message;chatLog.appendChild(p);while(chatLog.children.length>8)chatLog.firstElementChild.remove();chatLog.scrollTop=chatLog.scrollHeight;}
+      function cameraFrame(){if(!state.cameraActive||video.readyState<HTMLMediaElement.HAVE_CURRENT_DATA)return null;const c=document.createElement('canvas');const scale=Math.min(1,640/video.videoWidth);c.width=Math.max(1,Math.round(video.videoWidth*scale));c.height=Math.max(1,Math.round(video.videoHeight*scale));c.getContext('2d').drawImage(video,0,0,c.width,c.height);return c.toDataURL('image/jpeg',0.6);}
+      async function sendToAI(raw,withVision=false){
+        const message=String(raw||'').trim();if(!message||state.sending)return;
+        const endpoint=apiUrlInput.value.trim()||localStorage.getItem('omnia-api-url')||'';
+        if(!/^https:\/\/.+\/api\/chat$/i.test(endpoint)){setStatus('ВСТАВЬТЕ WORKER URL, ЗАКАНЧИВАЮЩИЙСЯ НА /api/chat');return;}
+        state.sending=true;sendButton.disabled=true;setAIState('thinking',0.9);addChatLine('user',message);chatInput.value='';
+        state.conversation.push({role:'user',content:message});state.conversation=state.conversation.slice(-10);
+        setStatus(withVision?'OMNIA ИЗУЧАЕТ КАДР…':'OMNIA ДУМАЕТ…');
+        try{
+          const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:state.conversation,imageDataUrl:withVision?cameraFrame():null})});
+          const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.code||data.error||('HTTP '+response.status));
+          const answer=String(data.reply||'Ответ пустой.');state.conversation.push({role:'assistant',content:answer});state.conversation=state.conversation.slice(-10);
+          addChatLine('assistant',answer);setAIState('speaking',1);setStatus('OMNIA ОТВЕЧАЕТ');speak(answer);
+        }catch(error){state.conversation.pop();setAIState('error',0.3);addChatLine('assistant','Ошибка связи: '+error.message);setStatus('НЕТ СВЯЗИ С ИИ-СЕРВЕРОМ');speak('Не удалось связаться с сервером. Проверьте адрес Worker.');}
+        finally{state.sending=false;sendButton.disabled=false;if(!state.speaking)setAIState('idle',0.1);}
+      }
+      saveApiButton.addEventListener('click',()=>{const url=apiUrlInput.value.trim();if(!/^https:\/\/.+\/api\/chat$/i.test(url)){setStatus('НУЖЕН HTTPS URL, ЗАКАНЧИВАЮЩИЙСЯ НА /api/chat');return;}localStorage.setItem('omnia-api-url',url);setStatus('АДРЕС СЕРВЕРА СОХРАНЁН');});
+      chatForm.addEventListener('submit',event=>{event.preventDefault();void sendToAI(chatInput.value,state.cameraActive);});
+
       function speak(message) {
         if (!('speechSynthesis' in window)) return;
         window.speechSynthesis.cancel();
         state.speaking = true;
+        setAIState('speaking',0.85);
         if (state.recognition && state.listening) state.recognition.stop();
         const utterance = new SpeechSynthesisUtterance(message);
         utterance.lang = 'ru-RU';
         utterance.rate = 1;
         utterance.onend = utterance.onerror = () => {
           state.speaking = false;
+          if (!state.sending) setAIState('idle',0.1);
           if (state.listening && document.visibilityState === 'visible') startRecognition();
         };
         window.speechSynthesis.speak(utterance);
@@ -609,13 +666,8 @@
           document.body.classList.remove('light');
           speak('Включила тёмную тему.');
         } else {
-          const search = text.match(/(?:найди|поищи|загугли|поискать) ?\s*(.*)/);
-          if (search?.[1]) {
-            showWebSearch(search[1]);
-            speak(`Подготовила поиск: ${search[1]}. Нажмите ссылку, чтобы открыть результаты.`);
-          } else {
-            speak('Я слышу вас, но пока умею управлять камерой и темой, а также искать в интернете по команде «найди». Скажите «помощь», чтобы услышать команды.');
-          }
+          void sendToAI(transcript,state.cameraActive);
+          return;
         }
       }
 
