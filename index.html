@@ -581,22 +581,34 @@
       }
 
       function updateStatus() {
+        if (state.aiMode === 'thinking') return 'OMNIA ПОЛУЧИЛА ЗАПРОС · ОБРАБАТЫВАЮ…';
+        if (state.aiMode === 'error') return 'ОШИБКА СВЯЗИ · ПРОВЕРЬТЕ WORKER URL И CORS';
+        if (state.aiMode === 'speaking') return 'OMNIA ОТВЕЧАЕТ ГОЛОСОМ…';
         if (state.cameraError) return state.cameraError;
-        const mode = state.gazeAvailable ? (state.gazeTransform ? 'ВЗГЛЯД ОТКАЛИБРОВАН' : 'ВЗГЛЯД · НАСТРОЙТЕ КАЛИБРОВКУ') : state.cameraActive ? 'КАМЕРА ВКЛЮЧЕНА · ИЩУ ЛИЦО' : 'КАМЕРА ВЫКЛЮЧЕНА';
-        const voice = state.listening ? 'ГОЛОС АКТИВЕН' : 'ГОЛОС ВЫКЛЮЧЕН';
-        const hold = state.holding ? '· СИНГУЛЯРНОСТЬ ЗАСАСЫВАЕТ СВЕТ' : '· КАСАНИЕ МЕНЯЕТ ТЕМУ';
-        return `${mode} · ${voice} ${hold}`;
+        const mode = state.gazeAvailable ? (state.gazeTransform ? 'ВЗГЛЯД ОТКАЛИБРОВАН' : 'ВЗГЛЯД · НАСТРОЙТЕ КАЛИБРОВКУ') : state.cameraActive ? 'КАМЕРА ВКЛЮЧЕНА · ГОТОВА К КАДРУ' : 'КАМЕРА ВЫКЛЮЧЕНА';
+        const voice = state.listening ? 'МИКРОФОН АКТИВЕН' : 'ГОЛОС ВЫКЛЮЧЕН';
+        const core = state.aiMode === 'idle' ? 'ЯДРО ГОТОВО' : 'ЯДРО АКТИВНО';
+        const hold = state.holding ? '· СЛАЙМ СЛЕДУЕТ ЗА ПАЛЬЦЕМ' : '· КОСНИТЕСЬ ЯДРА';
+        return `${core} · ${mode} · ${voice} ${hold}`;
       }
 
       function setAIState(mode,energy){state.aiMode=mode;state.aiEnergy=Math.max(0,Math.min(1,energy));state.agitation=Math.max(state.agitation,mode==='thinking'?0.55:0.25);}
       function addChatLine(role,message){const p=document.createElement('p');p.textContent=(role==='user'?'ВЫ: ':'OMNIA: ')+message;chatLog.appendChild(p);while(chatLog.children.length>8)chatLog.firstElementChild.remove();chatLog.scrollTop=chatLog.scrollHeight;}
       function cameraFrame(){if(!state.cameraActive||video.readyState<HTMLMediaElement.HAVE_CURRENT_DATA)return null;const c=document.createElement('canvas');const scale=Math.min(1,640/video.videoWidth);c.width=Math.max(1,Math.round(video.videoWidth*scale));c.height=Math.max(1,Math.round(video.videoHeight*scale));c.getContext('2d').drawImage(video,0,0,c.width,c.height);return c.toDataURL('image/jpeg',0.6);}
+      function optionsVoiceAvailable(){return 'speechSynthesis' in window;}
       async function sendToAI(raw,withVision=false){
         const message=String(raw||'').trim();if(!message||state.sending)return;
         const endpoint=apiUrlInput.value.trim()||localStorage.getItem('omnia-api-url')||'';
-        if(!/^https:\/\/.+\/api\/chat$/i.test(endpoint)){setStatus('ВСТАВЬТЕ WORKER URL, ЗАКАНЧИВАЮЩИЙСЯ НА /api/chat');return;}
+        if(!/^https:\/\/.+\/api\/chat$/i.test(endpoint)){
+          addChatLine('assistant','Сервер ещё не подключён. Введите адрес Cloudflare Worker в поле выше и нажмите «Сохранить».');
+          setAIState('error',0.2);
+          setStatus('НЕТ АДРЕСА ИИ-СЕРВЕРА · НУЖЕН WORKER URL');
+          if(optionsVoiceAvailable()) speak('Сервер ещё не подключён. Введите адрес Worker в поле на экране.');
+          return;
+        }
         state.sending=true;sendButton.disabled=true;setAIState('thinking',0.9);addChatLine('user',message);chatInput.value='';
-        state.conversation.push({role:'user',content:message});state.conversation=state.conversation.slice(-10);
+        state.conversation.push({role:'user',content:message});
+        if(state.conversation.length>10) state.conversation=[state.conversation[0],...state.conversation.slice(-9)];
         setStatus(withVision?'OMNIA ИЗУЧАЕТ КАДР…':'OMNIA ДУМАЕТ…');
         try{
           const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:state.conversation,imageDataUrl:withVision?cameraFrame():null})});
