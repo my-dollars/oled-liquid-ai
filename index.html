@@ -48,7 +48,7 @@
   </style>
 </head>
 <body>
-  <canvas id="liquid" aria-label="Интерактивная космическая жидкость; касание меняет цвет, удержание создаёт сингулярность"></canvas>
+  <canvas id="liquid" aria-label="Интерактивная жидкость; касание деформирует её, касание рядом притягивает ядро"></canvas>
   <video id="cam" autoplay playsinline muted></video>
   <main class="controls">
     <div class="button-row">
@@ -109,7 +109,8 @@
       const state = {
         width: 0, height: 0, targetX: 0, targetY: 0, smoothX: 0, smoothY: 0,
         agitation: 0, cameraActive: false, cameraError: '', previousFrame: null,
-        holding: false, holdAmount: 0, pressStart: 0, pressX: 0, pressY: 0,
+        holding: false, pressStart: 0, pressX: 0, pressY: 0,
+        touchX: 0, touchY: 0, touchMode: 'none', touchUntil: 0,
         pointerOverrideUntil: 0, faceLandmarker: null, faceLoading: false,
         gazeAvailable: false, gazeRaw: null, gazeBaseline: null, gazeSamples: [],
         lastFaceDetection: 0, lastGazeDetection: 0, calibrating: false,
@@ -171,14 +172,23 @@
         state.pressX = event.clientX;
         state.pressY = event.clientY;
         state.pointerOverrideUntil = state.pressStart + 1800;
-        setTarget(event.clientX, event.clientY, 0.003);
+        const hitLiquid = particles.some((p) => Math.hypot(p.x - event.clientX, p.y - event.clientY) < p.radius + 22);
+        state.touchX = event.clientX;
+        state.touchY = event.clientY;
+        state.touchMode = hitLiquid ? 'repel' : 'attract';
+        state.touchUntil = state.pressStart + 1800;
+        if (!hitLiquid) setTarget(event.clientX, event.clientY, 0.003);
+        else state.agitation = Math.min(1, state.agitation + 0.25);
         canvas.setPointerCapture(event.pointerId);
       }, { passive: false });
 
       canvas.addEventListener('pointermove', (event) => {
         if (state.holding) {
           state.pointerOverrideUntil = performance.now() + 1800;
-          setTarget(event.clientX, event.clientY, 0.003);
+          state.touchX = event.clientX;
+          state.touchY = event.clientY;
+          state.touchUntil = performance.now() + 1800;
+          if (state.touchMode === 'attract') setTarget(event.clientX, event.clientY, 0.003);
         } else if (event.pointerType === 'mouse') {
           state.pointerOverrideUntil = performance.now() + 900;
           setTarget(event.clientX, event.clientY, 0.002);
@@ -192,7 +202,8 @@
         state.holding = false;
         state.aiEnergy = Math.min(1, state.aiEnergy + 0.5);
         state.agitation = Math.min(1, state.agitation + (movement > 18 ? 0.55 : 0.3));
-        if (duration > 550) state.holdAmount = Math.max(state.holdAmount, 0.3);
+        state.touchMode = 'none';
+        state.touchUntil = 0;
         state.pointerOverrideUntil = performance.now() + 400;
       }
       canvas.addEventListener('pointerup', releasePointer);
@@ -468,72 +479,16 @@
 
       function drawStars(now) {
         ctx.save();
-        ctx.globalAlpha = state.holdAmount > 0.02 ? 0.5 + state.holdAmount * 0.5 : 0.28;
+        ctx.globalAlpha = 0.28;
         ctx.fillStyle = state.theme === 'dark' ? '#b9c9e8' : '#65636a';
         for (const star of stars) {
           const twinkle = 0.55 + Math.sin(now * 0.001 + star.phase) * 0.45;
-          ctx.globalAlpha = (0.17 + state.holdAmount * 0.45) * twinkle;
+          ctx.globalAlpha = 0.17 * twinkle;
           ctx.beginPath();
-          ctx.arc(star.x * state.width, star.y * state.height, star.radius * (1 + state.holdAmount * twinkle), 0, Math.PI * 2);
+          ctx.arc(star.x * state.width, star.y * state.height, star.radius, 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.restore();
-      }
-
-      function drawSingularity(now) {
-        const amount = state.holdAmount;
-        if (amount < 0.015) return;
-        const x = state.targetX;
-        const y = state.targetY;
-        const pulse = 0.5 + Math.sin(now * 0.003) * 0.5;
-        const radius = 30 + amount * 38 + pulse * amount * 5;
-        const accent = state.theme === 'dark' ? '#a7c7ff' : '#584044';
-        ctx.save();
-        ctx.globalAlpha = amount;
-        const halo = ctx.createRadialGradient(x, y, radius * 0.5, x, y, radius * 2.8);
-        halo.addColorStop(0, state.theme === 'dark' ? '#00000000' : '#f2f0eb00');
-        halo.addColorStop(0.45, state.theme === 'dark' ? '#15182b99' : '#cbb89b77');
-        halo.addColorStop(0.7, `${accent}55`);
-        halo.addColorStop(1, `${accent}00`);
-        ctx.fillStyle = halo;
-        ctx.beginPath();
-        ctx.arc(x, y, radius * 2.8, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.translate(x, y);
-        ctx.rotate(now * 0.00024);
-        ctx.scale(1, 0.32);
-        ctx.shadowBlur = 20 + pulse * 18;
-        ctx.shadowColor = accent;
-        const ring = ctx.createLinearGradient(-radius * 2.5, 0, radius * 2.5, 0);
-        ring.addColorStop(0, `${accent}00`);
-        ring.addColorStop(0.23, `${accent}aa`);
-        ring.addColorStop(0.48, '#ffffff');
-        ring.addColorStop(0.62, `${accent}cc`);
-        ring.addColorStop(1, `${accent}00`);
-        ctx.strokeStyle = ring;
-        ctx.lineWidth = 2 + amount * 5;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, radius * (1.55 + pulse * 0.12), radius * (1.55 + pulse * 0.12), 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-
-        const core = ctx.createRadialGradient(x - radius * 0.28, y - radius * 0.35, 1, x, y, radius);
-        if (state.theme === 'dark') {
-          core.addColorStop(0, '#000000');
-          core.addColorStop(0.72, '#010207');
-          core.addColorStop(0.87, '#15192a');
-          core.addColorStop(1, '#7b91bd');
-        } else {
-          core.addColorStop(0, '#fff');
-          core.addColorStop(0.72, '#f4f0e9');
-          core.addColorStop(0.87, '#e6d9c7');
-          core.addColorStop(1, '#76615f');
-        }
-        ctx.fillStyle = core;
-        ctx.beginPath();
-        ctx.arc(x, y, radius, 0, Math.PI * 2);
-        ctx.fill();
       }
 
       function drawLiquid(now) {
@@ -543,34 +498,52 @@
         ctx.fillRect(0, 0, state.width, state.height);
         drawStars(now);
         state.agitation *= 0.965;
-        state.holdAmount = Math.max(0, Math.min(1, state.holdAmount + (state.holding ? 0.024 : -0.035)));
-
         state.aiEnergy *= 0.992;
+        if (now > state.touchUntil) state.touchMode = 'none';
+
         const pulse = 0.5 + Math.sin(now * (state.aiMode === 'thinking' ? 0.009 : 0.004)) * 0.5;
-        const singularity = Math.max(state.holdAmount,state.aiEnergy * 0.4);
-        const spread = 14 + state.agitation * 100 + (state.aiMode === 'thinking' ? 18 : 0);
+        const energy = state.aiEnergy;
+        const spread = 14 + state.agitation * 100 + (state.aiMode === 'thinking' ? 18 : 0) + energy * 10;
+        // A brief eyelid-like squeeze once per second; this is only a visual cue.
+        const blinkPhase = now % 1200;
+        const blinkProgress = Math.max(0, Math.min(1, (blinkPhase - 835) / 95));
+        const blinkClose = blinkProgress < 1 ? Math.sin(blinkProgress * Math.PI / 2) : 0;
+        const blinkScale = 1 - blinkClose * 0.88;
+
         ctx.filter = 'blur(10px)';
         ctx.fillStyle = foreground;
         for (let i = 0; i < particles.length; i++) {
           const p = particles[i];
-          p.angle += 0.012 + state.agitation * 0.065 + singularity * 0.075;
-          const orbit = spread * (1 - singularity * 0.83) + singularity * (8 + p.orbit * 18) + (state.aiMode === 'speaking' ? Math.sin(now * 0.012 + i) * 8 : 0);
+          p.angle += 0.012 + state.agitation * 0.065 + energy * 0.012;
+          const orbit = spread + (state.aiMode === 'speaking' ? Math.sin(now * 0.012 + i) * 8 : 0);
           const goalX = state.targetX + Math.cos(p.angle + i * 0.21) * orbit;
           const goalY = state.targetY + Math.sin(p.angle * 1.17 + i * 0.21) * orbit * 0.72;
           const dx = p.x - state.targetX;
           const dy = p.y - state.targetY;
-          const swirl = singularity * 0.012;
-          const attraction = singularity * 0.024;
-          p.vx = (p.vx + (goalX - p.x) * (p.speed + singularity * 0.025) - dx * attraction - dy * swirl) * 0.84;
-          p.vy = (p.vy + (goalY - p.y) * (p.speed + singularity * 0.025) - dy * attraction + dx * swirl) * 0.84;
+          let forceX = 0;
+          let forceY = 0;
+          if (state.touchMode === 'repel' && now < state.touchUntil) {
+            const rx = p.x - state.touchX;
+            const ry = p.y - state.touchY;
+            const distance = Math.max(1, Math.hypot(rx, ry));
+            const reach = Math.max(90, p.radius * 8);
+            if (distance < reach) {
+              const force = (1 - distance / reach) * 0.72;
+              forceX = (rx / distance) * force;
+              forceY = (ry / distance) * force;
+            }
+          }
+          const gentlePull = energy * 0.006;
+          p.vx = (p.vx + (goalX - p.x) * p.speed - dx * gentlePull + forceX) * 0.86;
+          p.vy = (p.vy + (goalY - p.y) * p.speed - dy * gentlePull + forceY) * 0.86;
           p.x += p.vx;
           p.y += p.vy;
+          const drawY = state.targetY + (p.y - state.targetY) * blinkScale;
           ctx.beginPath();
-          ctx.arc(p.x, p.y, p.radius * (1 + singularity * (0.12 + pulse * 0.13)), 0, Math.PI * 2);
+          ctx.arc(p.x, drawY, p.radius * (1 + energy * (0.05 + pulse * 0.05)), 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.filter = 'none';
-        drawSingularity(now);
       }
 
       function setStatus(message) {
@@ -669,7 +642,7 @@
           if (!state.cameraActive) speak('Сначала включите камеру.');
           else void sendToAI(transcript, true);
         } else if (/(помощь|что ты умеешь)/.test(text)) {
-          speak('Скажите: включи или выключи камеру, светлая или тёмная тема, либо найди и ваш запрос. Короткое касание меняет тему, удержание создаёт сингулярность.');
+          speak('Скажите: включи или выключи камеру, светлая или тёмная тема, либо найди и ваш запрос. Касание жидкости отталкивает её, касание рядом притягивает ядро.');
         } else if (/(выключи|останови).*(камер|взгляд)/.test(text)) {
           if (state.cameraActive) disableCamera();
           speak('Камера выключена.');
