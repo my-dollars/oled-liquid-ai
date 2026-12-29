@@ -570,7 +570,7 @@
       function addChatLine(role,message){const p=document.createElement('p');p.textContent=(role==='user'?'ВЫ: ':'OMNIA: ')+message;chatLog.appendChild(p);while(chatLog.children.length>8)chatLog.firstElementChild.remove();chatLog.scrollTop=chatLog.scrollHeight;}
       async function checkWorkerHealth() {
         try {
-          const response = await fetch(AI_ENDPOINT.replace(/\\/api\\/chat$/, '/health'));
+          const response = await fetch(AI_ENDPOINT.replace(/\/api\/chat$/, '/health'));
           const data = await response.json();
           if (!response.ok) throw new Error(data.error || 'Worker unavailable');
           if (!data.gigachatConfigured) {
