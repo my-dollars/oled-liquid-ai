@@ -648,7 +648,14 @@
         const text = transcript.toLowerCase().trim();
         if (!text) return;
         if (/(привет|здравствуй|добрый день)/.test(text)) {
-          speak('Привет. Я Люм, голосовой помощник симуляции. Могу переключить тему, управлять камерой или подготовить поиск в интернете.');
+          void sendToAI(transcript, state.cameraActive);
+          return;
+        } else if (/(переключи|смени).*(камер)/.test(text)) {
+          void switchCamera();
+          speak('Переключаю камеру.');
+        } else if (/(посмотри|что видишь|что передо мной|опиши вокруг)/.test(text)) {
+          if (!state.cameraActive) speak('Сначала включите камеру.');
+          else void sendToAI(transcript, true);
         } else if (/(помощь|что ты умеешь)/.test(text)) {
           speak('Скажите: включи или выключи камеру, светлая или тёмная тема, либо найди и ваш запрос. Короткое касание меняет тему, удержание создаёт сингулярность.');
         } else if (/(выключи|останови).*(камер|взгляд)/.test(text)) {
