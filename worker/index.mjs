@@ -285,7 +285,7 @@ export default {
     const url = new URL(request.url);
 
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
-    if (url.pathname === '/health' && request.method === 'GET') return jsonResponse({ ok: true }, 200, headers);
+    if (url.pathname === '/health' && request.method === 'GET') return jsonResponse({ ok: true, gigachatConfigured: Boolean(env.GIGACHAT_CREDENTIALS) }, 200, headers);
     if (url.pathname !== '/api/chat' || request.method !== 'POST') return jsonResponse({ error: 'Not found' }, 404, headers);
     if (env.AI_PUBLIC_ACCESS !== 'true') {
       if (!env.AI_APP_PASSWORD) return jsonResponse({ error: 'AI app password is not configured' }, 503, headers);
