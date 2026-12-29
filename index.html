@@ -506,8 +506,9 @@
         const spread = 14 + state.agitation * 100 + (state.aiMode === 'thinking' ? 18 : 0) + energy * 10;
         // A brief eyelid-like squeeze once per second; this is only a visual cue.
         const blinkPhase = now % 1200;
-        const blinkProgress = Math.max(0, Math.min(1, (blinkPhase - 835) / 95));
-        const blinkClose = blinkProgress < 1 ? Math.sin(blinkProgress * Math.PI / 2) : 0;
+        const blinkClose = blinkPhase > 850 && blinkPhase < 1000
+          ? Math.sin(Math.PI * (blinkPhase - 850) / 150)
+          : 0;
         const blinkScale = 1 - blinkClose * 0.88;
 
         ctx.filter = 'blur(10px)';
