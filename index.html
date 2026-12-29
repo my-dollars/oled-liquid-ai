@@ -59,8 +59,7 @@
     </div>
     <div id="status" role="status" aria-live="polite">ЯДРО ОЖИДАЕТ · КАСАЙТЕСЬ ЖИДКОСТИ</div>
     <section class="ai-panel"><div id="chat-log" aria-live="polite"></div>
-      <div class="ai-row"><input id="api-url" type="url" placeholder="Worker URL: https://...workers.dev/api/chat"><button id="save-api" type="button">СОХРАНИТЬ</button></div>
-      <form id="chat-form" class="ai-row"><input id="chat-input" maxlength="2000" placeholder="Скажи Omnia что-нибудь…"><button id="send-button" type="submit">ОТПРАВИТЬ</button></form>
+        <form id="chat-form" class="ai-row"><input id="chat-input" maxlength="2000" placeholder="Скажи Omnia что-нибудь…"><button id="send-button" type="submit">ОТПРАВИТЬ</button></form>
     </section>
     <form id="search-form" class="search-form">
       <input id="search-input" type="search" placeholder="Попросите найти в интернете…" aria-label="Поиск в интернете">
@@ -84,11 +83,10 @@
       const calibrateButton = document.querySelector('#calibrate-button');
       const voiceButton = document.querySelector('#voice-button');
       const flipCameraButton = document.querySelector('#flip-camera-button');
-      const apiUrlInput = document.querySelector('#api-url');
-      const saveApiButton = document.querySelector('#save-api');
       const chatForm = document.querySelector('#chat-form');
       const chatInput = document.querySelector('#chat-input');
       const sendButton = document.querySelector('#send-button');
+      const AI_ENDPOINT = 'https://oled-liquid-ai.404python3.workers.dev/api/chat';
       const chatLog = document.querySelector('#chat-log');
       const status = document.querySelector('#status');
       const searchForm = document.querySelector('#search-form');
@@ -120,7 +118,6 @@
         cameraFacing: 'environment', aiMode: 'idle', aiEnergy: 0,
         conversation: [], sending: false
       };
-      apiUrlInput.value = localStorage.getItem('omnia-api-url') || '';
       const particles = Array.from({ length: 64 }, () => ({
         x: 0, y: 0, vx: 0, vy: 0, radius: 5 + Math.random() * 15,
         speed: 0.025 + Math.random() * 0.035, angle: Math.random() * Math.PI * 2,
@@ -572,14 +569,7 @@
       function optionsVoiceAvailable(){return 'speechSynthesis' in window;}
       async function sendToAI(raw,withVision=false){
         const message=String(raw||'').trim();if(!message||state.sending)return;
-        const endpoint=apiUrlInput.value.trim()||localStorage.getItem('omnia-api-url')||'';
-        if(!/^https:\/\/.+\/api\/chat$/i.test(endpoint)){
-          addChatLine('assistant','Сервер ещё не подключён. Введите адрес Cloudflare Worker в поле выше и нажмите «Сохранить».');
-          setAIState('error',0.2);
-          setStatus('НЕТ АДРЕСА ИИ-СЕРВЕРА · НУЖЕН WORKER URL');
-          if(optionsVoiceAvailable()) speak('Сервер ещё не подключён. Введите адрес Worker в поле на экране.');
-          return;
-        }
+        const endpoint = AI_ENDPOINT;
         state.sending=true;sendButton.disabled=true;setAIState('thinking',0.9);addChatLine('user',message);chatInput.value='';
         state.conversation.push({role:'user',content:message});
         if(state.conversation.length>10) state.conversation=[state.conversation[0],...state.conversation.slice(-9)];
@@ -592,7 +582,6 @@
         }catch(error){state.conversation.pop();setAIState('error',0.3);addChatLine('assistant','Ошибка связи: '+error.message);setStatus('НЕТ СВЯЗИ С ИИ-СЕРВЕРОМ');speak('Не удалось связаться с сервером. Проверьте адрес Worker.');}
         finally{state.sending=false;sendButton.disabled=false;if(!state.speaking)setAIState('idle',0.1);}
       }
-      saveApiButton.addEventListener('click',()=>{const url=apiUrlInput.value.trim();if(!/^https:\/\/.+\/api\/chat$/i.test(url)){setStatus('НУЖЕН HTTPS URL, ЗАКАНЧИВАЮЩИЙСЯ НА /api/chat');return;}localStorage.setItem('omnia-api-url',url);setStatus('АДРЕС СЕРВЕРА СОХРАНЁН');});
       chatForm.addEventListener('submit',event=>{event.preventDefault();void sendToAI(chatInput.value,state.cameraActive);});
 
       function speak(message) {
